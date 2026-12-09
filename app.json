@@ -9,7 +9,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.placeholder.ieptracker",
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.placeholder.ieptracker",
@@ -32,6 +36,13 @@
         }
       ],
       "expo-sqlite",
+      "expo-notifications",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Use Face ID to unlock IEP Tracker. Your records stay on this phone."
+        }
+      ],
       [
         "expo-image-picker",
         {

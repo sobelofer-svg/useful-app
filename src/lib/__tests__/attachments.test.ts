@@ -17,6 +17,39 @@ const mockDelete = jest.fn();
 const mockDirCreate = jest.fn();
 let mockExists = true;
 
+const mockSaveAsync = jest.fn();
+const mockResize = jest.fn();
+let mockDims = { width: 4000, height: 3000 };
+let mockManipFails = false;
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg' },
+  ImageManipulator: {
+    manipulate: () => {
+      const ref = () => ({
+        get width() {
+          return mockDims.width;
+        },
+        get height() {
+          return mockDims.height;
+        },
+        saveAsync: (o: unknown) => mockSaveAsync(o),
+      });
+      const ctx = {
+        renderAsync: async () => {
+          if (mockManipFails) throw new Error('decode');
+          return ref();
+        },
+        resize: (o: unknown) => {
+          mockResize(o);
+          return ctx;
+        },
+        release: jest.fn(),
+      };
+      return ctx;
+    },
+  },
+}));
+
 jest.mock('expo-file-system', () => {
   const join = (...parts: unknown[]) =>
     parts.map((p) => (typeof p === 'string' ? p : (p as { uri: string }).uri)).join('/');
@@ -64,26 +97,50 @@ const picker = jest.mocked(ImagePicker);
 beforeEach(() => {
   jest.clearAllMocks();
   mockExists = true;
+  mockManipFails = false;
+  mockDims = { width: 4000, height: 3000 };
+  mockSaveAsync.mockResolvedValue({ uri: 'file:///cache/ImageManipulator/out.jpg' });
 });
 
 describe('saveAttachment', () => {
-  it('copies into the document attachments folder and returns a relative path', () => {
-    const rel = saveAttachment('file:///cache/ImagePicker/ABC.PNG?x=1');
-    expect(rel).toMatch(/^attachments\/[a-z0-9]+-[a-z0-9]+\.png$/);
+  it('downscales to 1600px, saves JPEG 0.7 into the attachments folder, returns a relative path', async () => {
+    const rel = await saveAttachment('file:///cache/ImagePicker/ABC.PNG?x=1');
+    expect(rel).toMatch(/^attachments\/[a-z0-9]+-[a-z0-9]+\.jpg$/);
     expect(mockDirCreate).toHaveBeenCalledWith('file:///docs/attachments', {
       idempotent: true,
       intermediates: true,
     });
+    expect(mockResize).toHaveBeenCalledWith({ width: 1600 });
+    expect(mockSaveAsync).toHaveBeenCalledWith({ format: 'jpeg', compress: 0.7 });
     expect(mockCopy).toHaveBeenCalledWith(
-      'file:///cache/ImagePicker/ABC.PNG?x=1',
+      'file:///cache/ImageManipulator/out.jpg',
       `file:///docs/${rel}`,
     );
   });
 
-  it('defaults to jpg when the source has no extension and gives unique names', () => {
-    const a = saveAttachment('file:///cache/photo');
-    const b = saveAttachment('file:///cache/photo');
-    expect(a).toMatch(/\.jpg$/);
+  it('resizes by height for portrait photos and skips resizing small ones', async () => {
+    mockDims = { width: 3000, height: 4000 };
+    await saveAttachment('file:///cache/p.jpg');
+    expect(mockResize).toHaveBeenCalledWith({ height: 1600 });
+    mockResize.mockClear();
+    mockDims = { width: 800, height: 600 };
+    await saveAttachment('file:///cache/s.jpg');
+    expect(mockResize).not.toHaveBeenCalled();
+  });
+
+  it('copies the original unchanged when the image cannot be processed', async () => {
+    mockManipFails = true;
+    const rel = await saveAttachment('file:///cache/ImagePicker/ABC.PNG');
+    expect(rel).toMatch(/\.png$/);
+    expect(mockCopy).toHaveBeenCalledWith(
+      'file:///cache/ImagePicker/ABC.PNG',
+      `file:///docs/${rel}`,
+    );
+  });
+
+  it('gives unique names', async () => {
+    const a = await saveAttachment('file:///cache/photo');
+    const b = await saveAttachment('file:///cache/photo');
     expect(a).not.toBe(b);
   });
 });
@@ -128,17 +185,20 @@ describe('deleteAttachment', () => {
 });
 
 describe('commit and finalize', () => {
-  it('keeps the stored path when nothing was picked', () => {
-    expect(commitAttachment({ path: 'attachments/a.jpg', pendingUri: null })).toBe(
+  it('keeps the stored path when nothing was picked', async () => {
+    expect(await commitAttachment({ path: 'attachments/a.jpg', pendingUri: null })).toBe(
       'attachments/a.jpg',
     );
     expect(mockCopy).not.toHaveBeenCalled();
-    expect(commitAttachment({ path: null, pendingUri: null })).toBeNull();
+    expect(await commitAttachment({ path: null, pendingUri: null })).toBeNull();
   });
-  it('copies a picked file and deletes the replaced one only on finalize', () => {
-    const next = commitAttachment({ path: 'attachments/old.jpg', pendingUri: 'file:///c/x.jpg' });
+  it('copies a picked file and deletes the replaced one only on finalize', async () => {
+    const next = await commitAttachment({
+      path: 'attachments/old.jpg',
+      pendingUri: 'file:///c/x.jpg',
+    });
     expect(next).toMatch(/^attachments\//);
-    expect(mockDelete).not.toHaveBeenCalled();
+    expect(mockDelete).not.toHaveBeenCalledWith('file:///docs/attachments/old.jpg');
     finalizeAttachment('attachments/old.jpg', next);
     expect(mockDelete).toHaveBeenCalledWith('file:///docs/attachments/old.jpg');
   });
