@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
-import { Alert, Linking } from 'react-native';
+import { Alert, AppState, Linking } from 'react-native';
 
 import { PRIVACY_POLICY_URL } from '@/config';
 import { BackupError } from '@/features/backup';
@@ -34,6 +34,13 @@ jest.mock('@/features/backupFiles', () => ({
   applyBackup: jest.fn(),
 }));
 jest.mock('@/features/exportReport', () => ({ clearOldReports: jest.fn() }));
+
+jest.mock('@/lib/useRefreshOnFocus', () => ({
+  useRefreshOnFocus: (load: () => void) => {
+    const { useEffect: mockUseEffect } = jest.requireActual('react');
+    mockUseEffect(load, [load]);
+  },
+}));
 
 const N = jest.mocked(Notifications);
 const perm = (granted: boolean, canAskAgain = true) =>
@@ -80,6 +87,81 @@ it('turns the reminder on and persists it', async () => {
   await fireEvent(screen.getByTestId('reminder-switch'), 'valueChange', false);
   await waitFor(() => expect(repos.setting.get('reminderEnabled')).toBe('false'));
   expect(N.cancelScheduledNotificationAsync).toHaveBeenCalled();
+});
+
+it('shows reminder changes at once and saves only the final value after the debounce', async () => {
+  jest.useFakeTimers();
+  try {
+    N.getPermissionsAsync.mockResolvedValue(perm(true));
+    const { repos, ui } = setup();
+    repos.setting.set('reminderEnabled', 'true');
+    await renderWithRepos(ui, repos);
+    await fireEvent.press(screen.getByLabelText('Mon'));
+    await fireEvent.press(screen.getByLabelText('Tue'));
+    await fireEvent.press(screen.getByLabelText('Wed'));
+    // The selection is shown immediately; nothing is saved yet.
+    expect(screen.getByLabelText('Wed').props.accessibilityState?.checked).toBe(true);
+    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(600);
+    });
+    expect(N.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(N.scheduleNotificationAsync.mock.calls[0][0].trigger).toMatchObject({ weekday: 4 });
+    expect(repos.setting.get('reminderDay')).toBe('4');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('applies the newest change made while a save is running', async () => {
+  jest.useFakeTimers();
+  try {
+    let release!: () => void;
+    N.getPermissionsAsync.mockResolvedValue(perm(true));
+    N.scheduleNotificationAsync.mockImplementationOnce(
+      () => new Promise((r) => (release = () => r('id'))),
+    );
+    const { repos, ui } = setup();
+    repos.setting.set('reminderEnabled', 'true');
+    await renderWithRepos(ui, repos);
+    await fireEvent.press(screen.getByLabelText('Mon'));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(600);
+    });
+    // The first save is stuck; the user keeps changing the selection.
+    await fireEvent.press(screen.getByLabelText('Thu'));
+    await fireEvent.press(screen.getByLabelText('Fri'));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(600);
+    });
+    await act(async () => release());
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(10);
+    });
+    expect(repos.setting.get('reminderDay')).toBe('6');
+    const last = N.scheduleNotificationAsync.mock.calls.at(-1)![0];
+    expect(last.trigger).toMatchObject({ weekday: 6 });
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('re-reads the app lock state when the app returns to the foreground', async () => {
+  let handler: (s: string) => void = () => {};
+  jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+    _: string,
+    h: (s: string) => void,
+  ) => {
+    handler = h;
+    return { remove: jest.fn() };
+  }) as never);
+  const { repos, ui } = setup();
+  repos.setting.set('appLockEnabled', 'true');
+  await renderWithRepos(ui, repos);
+  expect(screen.getByTestId('lock-switch').props.value).toBe(true);
+  repos.setting.set('appLockEnabled', 'false'); // turned off elsewhere, e.g. the lock screen
+  await act(async () => handler('active'));
+  expect(screen.getByTestId('lock-switch').props.value).toBe(false);
 });
 
 it('offers Open Settings when notification permission is denied', async () => {
@@ -201,10 +283,71 @@ describe('backup', () => {
     );
     expect(B.applyBackup).not.toHaveBeenCalled();
     await pressButton(alert, 'Replace all data with this backup?', 'Replace all data');
+    expect(alert.mock.calls[0][1]).toContain('App lock is not restored');
     await waitFor(() => expect(B.applyBackup).toHaveBeenCalledWith(repos, parsed));
     await waitFor(() =>
       expect(alert.mock.calls.some((c) => c[0] === 'Backup imported')).toBe(true),
     );
+  });
+
+  it('shows the restored reminder and warns when notifications are off', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    B.pickBackup.mockResolvedValue({ status: 'ok', parsed: parsed as never });
+    const { repos, ui } = setup();
+    B.applyBackup.mockImplementation(() => {
+      repos.setting.set('reminderEnabled', 'true');
+      repos.setting.set('reminderDay', '2');
+      return { children: 1, services: 1, sessions: 0, contacts: 0, photos: 0 };
+    });
+    N.getPermissionsAsync.mockResolvedValue(perm(false, false));
+    await renderWithRepos(ui, repos);
+    await fireEvent.press(screen.getByTestId('import-backup'));
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    await pressButton(alert, 'Replace all data with this backup?', 'Replace all data');
+    await waitFor(() =>
+      expect(alert.mock.calls.some((c) => c[0] === 'Backup imported')).toBe(true),
+    );
+    const done = alert.mock.calls.find((c) => c[0] === 'Backup imported')!;
+    expect(done[1]).toContain('Notifications are turned off');
+    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expect(screen.getByTestId('reminder-switch').props.value).toBe(true);
+  });
+
+  it('reschedules the restored reminder when notifications are allowed', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    B.pickBackup.mockResolvedValue({ status: 'ok', parsed: parsed as never });
+    const { repos, ui } = setup();
+    B.applyBackup.mockImplementation(() => {
+      repos.setting.set('reminderEnabled', 'true');
+      return { children: 1, services: 1, sessions: 0, contacts: 0, photos: 0 };
+    });
+    N.getPermissionsAsync.mockResolvedValue(perm(true));
+    await renderWithRepos(ui, repos);
+    await fireEvent.press(screen.getByTestId('import-backup'));
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    await pressButton(alert, 'Replace all data with this backup?', 'Replace all data');
+    await waitFor(() => expect(N.scheduleNotificationAsync).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows the backup message when export exceeds the limits', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    B.exportBackup.mockRejectedValue(new BackupError('This backup would be too large to export.'));
+    const { repos, ui } = setup();
+    await renderWithRepos(ui, repos);
+    await fireEvent.press(screen.getByTestId('export-backup'));
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(alert.mock.calls[0][1]).toContain('too large to export');
+  });
+
+  it('disables paid export while the plan status is still loading', async () => {
+    const { repos, ui, props } = setup();
+    await renderWithRepos(ui, repos, {
+      entitlements: makeEntitlements({ loaded: false, isPro: false, info: FREE_INFO }),
+    });
+    await fireEvent.press(screen.getByTestId('export-backup'));
+    expect(props.onUpgrade).not.toHaveBeenCalled();
+    expect(B.exportBackup).not.toHaveBeenCalled();
+    expect(screen.getByText('Checking plan...')).toBeTruthy();
   });
 
   it('changes nothing when the user cancels the confirmation', async () => {

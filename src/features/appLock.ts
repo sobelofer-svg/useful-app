@@ -2,6 +2,8 @@ import * as LocalAuthentication from 'expo-local-authentication';
 
 import type { Repositories } from '@/db/repositories';
 
+import { setScreenPrivacy } from './screenPrivacy';
+
 /**
  * How long the app may sit in the background before it locks again. Short enough to protect a
  * phone left unattended, long enough that switching to a photo or message app and back does not
@@ -21,6 +23,10 @@ export function shouldLockOnReturn(
   if (backgroundedAt === null) return true;
   return now - backgroundedAt >= graceMs;
 }
+
+/** Applies the saved lock state to screen privacy; call once at app start. */
+export const syncScreenPrivacy = (repos: Repositories) =>
+  setScreenPrivacy(repos.setting.get('appLockEnabled') === 'true');
 
 export const isAppLockEnabled = (repos: Repositories) =>
   repos.setting.get('appLockEnabled') === 'true';
@@ -68,9 +74,11 @@ export async function enableAppLock(
   if (outcome === 'unavailable') return 'unsupported';
   if (outcome !== 'success') return 'cancelled';
   repos.setting.set('appLockEnabled', 'true');
+  void setScreenPrivacy(true);
   return 'ok';
 }
 
 export function disableAppLock(repos: Repositories): void {
   repos.setting.set('appLockEnabled', 'false');
+  void setScreenPrivacy(false);
 }

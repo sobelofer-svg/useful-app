@@ -1,6 +1,9 @@
 import { act, render, screen } from '@testing-library/react-native';
 import { useEffect } from 'react';
-import { Text } from 'react-native';
+import { AppState, Text } from 'react-native';
+
+import { RepoProvider } from '@/db/RepoContext';
+import { makeRepos } from '@/test/makeRepos';
 
 import { EntitlementsProvider } from '../EntitlementsProvider';
 import { useEntitlements } from '../entitlementsContext';
@@ -40,6 +43,16 @@ const setup = async (client: PurchasesClient) => {
       <Probe />
     </EntitlementsProvider>,
   );
+};
+const setupWithRepos = async (client: PurchasesClient, repos = makeRepos()) => {
+  await render(
+    <RepoProvider repos={repos}>
+      <EntitlementsProvider client={client}>
+        <Probe />
+      </EntitlementsProvider>
+    </RepoProvider>,
+  );
+  return repos;
 };
 
 it('starts on the free plan and updates once status loads', async () => {
@@ -121,4 +134,63 @@ it('only honours the dev toggle in dev mode', async () => {
   await setup(live.client);
   await act(async () => current().setDevPro(true));
   expect(setDevPro).not.toHaveBeenCalled();
+});
+
+describe('cached paid status', () => {
+  it('caches the live answer in settings', async () => {
+    const { client } = fakeClient({ getInfo: jest.fn().mockResolvedValue(PRO) });
+    const repos = await setupWithRepos(client);
+    await act(async () => {});
+    expect(repos.setting.get('proStatusCached')).toBe('true');
+  });
+
+  it('starts as paid from the cache, and keeps it when the store cannot be reached', async () => {
+    const repos = makeRepos();
+    repos.setting.set('proStatusCached', 'true');
+    const { client } = fakeClient({ getInfo: jest.fn().mockRejectedValue(new Error('offline')) });
+    await setupWithRepos(client, repos);
+    expect(screen.getByText('pro')).toBeTruthy(); // before the store answers
+    await act(async () => {});
+    expect(screen.getByText('pro')).toBeTruthy();
+    expect(current().loaded).toBe(true);
+  });
+
+  it('lets a live free answer replace the cache', async () => {
+    const repos = makeRepos();
+    repos.setting.set('proStatusCached', 'true');
+    const { client } = fakeClient();
+    await setupWithRepos(client, repos);
+    await act(async () => {});
+    expect(screen.getByText('free')).toBeTruthy();
+    expect(repos.setting.get('proStatusCached')).toBe('false');
+  });
+
+  it('does not use or write the cache in dev mode', async () => {
+    const repos = makeRepos();
+    repos.setting.set('proStatusCached', 'true');
+    const { client } = fakeClient({ mode: 'dev' });
+    await setupWithRepos(client, repos);
+    await act(async () => {});
+    expect(screen.getByText('free')).toBeTruthy();
+    expect(repos.setting.get('proStatusCached')).toBe('true');
+  });
+});
+
+it('is not loaded until the first answer, and retries when the app returns to the foreground', async () => {
+  let handler: (s: string) => void = () => {};
+  jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+    _: string,
+    h: (s: string) => void,
+  ) => {
+    handler = h;
+    return { remove: jest.fn() };
+  }) as never);
+  const getInfo = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(PRO);
+  const { client } = fakeClient({ getInfo });
+  await setup(client);
+  await act(async () => {});
+  expect(screen.getByText('free')).toBeTruthy();
+  await act(async () => handler('active'));
+  expect(getInfo).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('pro')).toBeTruthy();
 });

@@ -1,4 +1,10 @@
-import { canAddService, canExportBackup, canExportPdf, FREE_SERVICE_LIMIT } from '../entitlements';
+import {
+  canAddService,
+  canExportBackup,
+  canExportPdf,
+  FREE_SERVICE_LIMIT,
+  planKnown,
+} from '../entitlements';
 import { manageUrl, planPriceLine, renewalText, statusText } from '../subscriptionText';
 
 describe('gates', () => {
@@ -41,5 +47,13 @@ describe('subscription text', () => {
     );
     expect(renewalText('ios')).toMatch(/Apple ID.*renews automatically.*24 hours/s);
     expect(renewalText('android')).toMatch(/Google Play.*renews automatically.*24 hours/s);
+  });
+});
+
+describe('planKnown', () => {
+  it('is false only while loading with no cached paid status', () => {
+    expect(planKnown({ loaded: false, isPro: false })).toBe(false);
+    expect(planKnown({ loaded: false, isPro: true })).toBe(true);
+    expect(planKnown({ loaded: true, isPro: false })).toBe(true);
   });
 });

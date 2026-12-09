@@ -78,14 +78,14 @@ export function ContactScreen({ contactId, onClose }: Props) {
     setErrors({});
   };
 
-  const save = () => {
+  const save = async () => {
     const found = validateContactForm(values, todayYmd());
     if (Object.keys(found).length > 0) return setErrors(found);
     if (!guard.begin()) return;
     const previous = existing?.attachmentPath ?? null;
     let attachmentPath: string | null = null;
     try {
-      attachmentPath = commitAttachment(values.attachment);
+      attachmentPath = await commitAttachment(values.attachment);
       const input = { ...contactFormToInput(values), attachmentPath };
       if (existing) repos.contact.update(existing.id, input);
       else if (child) repos.contact.create({ ...input, childId: child.id });
@@ -125,7 +125,7 @@ export function ContactScreen({ contactId, onClose }: Props) {
       raised
       footer={
         <>
-          <Button label="Save" onPress={save} disabled={guard.saving} testID="save" />
+          <Button label="Save" onPress={() => void save()} disabled={guard.saving} testID="save" />
           {existing ? (
             <Button label="Delete contact" variant="destructive" onPress={remove} testID="delete" />
           ) : null}

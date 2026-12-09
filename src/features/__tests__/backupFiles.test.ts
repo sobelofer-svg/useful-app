@@ -24,6 +24,7 @@ jest.mock('expo-sharing', () => ({
   isAvailableAsync: jest.fn().mockResolvedValue(true),
   shareAsync: jest.fn().mockResolvedValue(undefined),
 }));
+jest.mock('expo-notifications', () => ({}));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 
 const bytes = (...n: number[]) => new Uint8Array(n);
@@ -120,6 +121,27 @@ describe('exportBackup', () => {
     ).rejects.toThrow('Sharing is not available');
   });
 
+  it('fails with a neutral message before writing when the limits are exceeded', async () => {
+    const repos = seed();
+    writeLive('a.jpg', bytes(1, 2, 3));
+    const big = Object.assign(new File(Paths.document, 'attachments/a.jpg'), {});
+    jest.spyOn(File.prototype, 'size', 'get').mockReturnValue(41 * 1024 * 1024);
+    const read = jest.spyOn(big, 'bytesSync');
+    await expect(
+      exportBackup(repos, { exportedOn: '2026-12-09', appVersion: '1.0.0' }),
+    ).rejects.toThrow(/too large to export/);
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+    expect(new File(Paths.cache, 'IEP-backup-2026-12-09.ieptracker').exists).toBe(false);
+    expect(read).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+  });
+
+  it('refuses to export when there is nothing to back up', async () => {
+    await expect(
+      exportBackup(makeRepos(), { exportedOn: '2026-12-09', appVersion: '1.0.0' }),
+    ).rejects.toThrow('no data to back up');
+  });
+
   it('clearOldBackups removes only backup files', () => {
     const b = new File(Paths.cache, 'IEP-backup-2026-01-01.ieptracker');
     const other = new File(Paths.cache, 'keep.txt');
@@ -181,6 +203,53 @@ function importable(): { data: BackupData; files: Map<string, Uint8Array> } {
 }
 
 describe('applyBackup', () => {
+  it('restores only reminder settings, never consent or app lock', () => {
+    const repos = seed();
+    repos.setting.set('consentAcceptedAt', 'mine');
+    repos.setting.set('appLockEnabled', 'false');
+    repos.setting.set('reminderEnabled', 'false');
+    const parsed = importable();
+    parsed.data.settings = [
+      { key: 'consentAcceptedAt', value: 'theirs' },
+      { key: 'appLockEnabled', value: 'true' },
+      { key: 'reminderEnabled', value: 'true' },
+      { key: 'reminderDay', value: '3' },
+      { key: 'reminderTime', value: '07:30' },
+    ];
+    applyBackup(repos, parsed);
+    expect(repos.setting.get('consentAcceptedAt')).toBe('mine');
+    expect(repos.setting.get('appLockEnabled')).toBe('false');
+    expect(repos.setting.get('reminderEnabled')).toBe('true');
+    expect(repos.setting.get('reminderDay')).toBe('3');
+    expect(repos.setting.get('reminderTime')).toBe('07:30');
+  });
+
+  it('ignores invalid reminder values and leaves settings alone when the backup has none', () => {
+    const repos = seed();
+    repos.setting.set('reminderDay', '5');
+    const parsed = importable();
+    parsed.data.settings = [{ key: 'reminderDay', value: '99' }];
+    applyBackup(repos, parsed);
+    expect(repos.setting.get('reminderDay')).toBe('5');
+  });
+
+  it('rolls reminder settings back with everything else when the import fails', () => {
+    const repos = seed();
+    repos.setting.set('reminderDay', '5');
+    const parsed = importable();
+    parsed.data.settings = [{ key: 'reminderDay', value: '2' }];
+    const store: AttachmentStore = {
+      stage: jest.fn(),
+      swap: () => {
+        throw new Error('disk');
+      },
+      rollback: jest.fn(),
+      commit: jest.fn(),
+    };
+    expect(() => applyBackup(repos, parsed, store)).toThrow('disk');
+    expect(repos.setting.get('reminderDay')).toBe('5');
+  });
+
   it('replaces rows and attachment files, and leaves no staging folders', () => {
     writeLive('a.jpg', bytes(1));
     const repos = seed();

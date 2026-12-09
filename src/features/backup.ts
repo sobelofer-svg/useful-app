@@ -29,9 +29,13 @@ export const BACKUP_SCHEMA_VERSION = 1;
 export const BACKUP_JSON_NAME = 'backup.json';
 export const BACKUP_EXTENSION = 'ieptracker';
 
-/** Size limits protect the phone from a huge or crafted file. */
+/**
+ * Size limits protect the phone from a huge or crafted file. Export enforces the same numbers, so
+ * a backup this app creates can always be imported. `archiveBytes` leaves room above `totalBytes`
+ * for zip headers (about 100 bytes per entry, at most `entries`).
+ */
 export const LIMITS = {
-  archiveBytes: 400 * 1024 * 1024,
+  archiveBytes: 416 * 1024 * 1024,
   totalBytes: 400 * 1024 * 1024,
   jsonBytes: 50 * 1024 * 1024,
   attachmentBytes: 40 * 1024 * 1024,
@@ -44,6 +48,9 @@ export const LIMITS = {
   longText: 20_000,
   minutes: 100_000,
 } as const;
+
+/** Settings left out of backup files: a cache of the store's answer, not user data. */
+const NOT_BACKED_UP: readonly SettingKey[] = ['proStatusCached'];
 
 export type BackupSetting = { key: SettingKey; value: string };
 
@@ -91,6 +98,8 @@ export function buildBackupData(
     sessions: rows.sessions,
     contacts: rows.contacts,
     settings: SETTING_KEYS.flatMap((key) => {
+      // Local-only values that are never written to a backup.
+      if (NOT_BACKED_UP.includes(key)) return [];
       const value = rows.settings[key];
       return value === undefined ? [] : [{ key, value }];
     }),
@@ -118,21 +127,70 @@ export function dropMissingAttachments(
   };
 }
 
-/** Zips `backup.json` plus the attachment files. Throws if a referenced file is missing. */
+const TOO_LARGE = 'This backup would be too large to export. Nothing was created.';
+
+/** Throws a neutral `BackupError` if a backup of these rows could not be imported again. */
+export function assertRowCounts(rows: {
+  children: unknown[];
+  services: unknown[];
+  sessions: unknown[];
+  contacts: unknown[];
+}): void {
+  if (
+    rows.children.length > LIMITS.children ||
+    rows.services.length > LIMITS.services ||
+    rows.sessions.length > LIMITS.sessions ||
+    rows.contacts.length > LIMITS.contacts
+  ) {
+    throw new BackupError(
+      'This phone holds more records than a backup file can include. Nothing was created.',
+    );
+  }
+}
+
+/** Throws if the files (by size, before they are read) would exceed what import accepts. */
+export function assertFileSizes(sizes: Iterable<number>): void {
+  let total = 0;
+  let count = 1; // backup.json
+  for (const size of sizes) {
+    count += 1;
+    total += size;
+    if (size > LIMITS.attachmentBytes || total > LIMITS.totalBytes || count > LIMITS.entries) {
+      throw new BackupError(TOO_LARGE);
+    }
+  }
+}
+
+/**
+ * Zips `backup.json` plus the attachment files. Throws if a referenced file is missing, or if the
+ * result would exceed LIMITS (the same checks `readArchive` applies), before anything is written.
+ */
 export function createArchive(
   data: BackupData,
   files: ReadonlyMap<string, Uint8Array>,
 ): Uint8Array {
-  const zippable: Zippable = {
-    [BACKUP_JSON_NAME]: strToU8(JSON.stringify(data)),
-  };
-  for (const path of referencedAttachments(data)) {
+  assertRowCounts(data);
+  const json = strToU8(JSON.stringify(data));
+  const paths = referencedAttachments(data);
+  const sizes: number[] = [json.length];
+  for (const path of paths) {
     const bytes = files.get(path);
     if (!bytes) throw new BackupError('An attachment file is missing.');
-    // Photos are already compressed; store them as they are.
-    zippable[path] = [bytes, { level: 0 }];
+    sizes.push(bytes.length);
   }
-  return zipSync(zippable, { level: 6 });
+  if (json.length > LIMITS.jsonBytes) throw new BackupError(TOO_LARGE);
+  assertFileSizes(sizes.slice(1));
+  if (json.length + sizes.slice(1).reduce((a, b) => a + b, 0) > LIMITS.totalBytes) {
+    throw new BackupError(TOO_LARGE);
+  }
+  const zippable: Zippable = { [BACKUP_JSON_NAME]: json };
+  for (const path of paths) {
+    // Photos are already compressed; store them as they are.
+    zippable[path] = [files.get(path)!, { level: 0 }];
+  }
+  const archive = zipSync(zippable, { level: 6 });
+  if (archive.length > LIMITS.archiveBytes) throw new BackupError(TOO_LARGE);
+  return archive;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -340,6 +398,8 @@ export function validateBackup(input: unknown): BackupData {
     input.settings === undefined
       ? []
       : rows('settings', input.settings, SETTING_KEYS.length * 2, parseSetting);
+
+  if (children.length === 0) throw new BackupError('This backup has no data to restore.');
 
   assertUniqueIds('children', children);
   assertUniqueIds('services', services);

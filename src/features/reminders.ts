@@ -144,3 +144,60 @@ export async function applyReminder(
     return 'error';
   }
 }
+
+/**
+ * Reminder settings found in a backup, merged over `current` for any missing or invalid value.
+ * Returns null when the backup holds no reminder settings. Consent and app lock are never read.
+ */
+export function reminderFromBackup(
+  settings: readonly { key: string; value: string }[],
+  current: ReminderSettings,
+): ReminderSettings | null {
+  const get = (key: string) => settings.find((s) => s.key === key)?.value;
+  const enabled = get('reminderEnabled');
+  const day = get('reminderDay');
+  const time = get('reminderTime');
+  if (enabled === undefined && day === undefined && time === undefined) return null;
+  return {
+    enabled: enabled === undefined ? current.enabled : enabled === 'true',
+    day: day !== undefined && isWeekday(Number(day)) ? (Number(day) as Weekday) : current.day,
+    time: time !== undefined && parseReminderTime(time) ? time : current.time,
+  };
+}
+
+/**
+ * Brings the scheduled notification in line with the stored settings (after an import): schedules
+ * when on, cancels when off. 'denied' means the system permission is missing.
+ */
+export async function syncReminderWithSettings(
+  repos: Repositories,
+): Promise<ReminderChangeResult | 'off'> {
+  try {
+    const s = readReminderSettings(repos);
+    if (!s.enabled) {
+      await cancelReminder();
+      return 'off';
+    }
+    if ((await requestReminderPermission()) !== 'granted') return 'denied';
+    await scheduleWeeklyReminder(s.day, s.time);
+    return 'ok';
+  } catch {
+    return 'error';
+  }
+}
+
+/**
+ * On app start: if the reminder is on and permission is already granted, schedule it again. The
+ * fixed identifier makes this idempotent, and it repairs a reminder the system dropped. Never
+ * prompts and never throws.
+ */
+export async function rescheduleReminderOnStart(repos: Repositories): Promise<void> {
+  try {
+    const s = readReminderSettings(repos);
+    if (!s.enabled) return;
+    if ((await getReminderPermission()) !== 'granted') return;
+    await scheduleWeeklyReminder(s.day, s.time);
+  } catch {
+    // Best effort; Settings shows the state and lets the user retry.
+  }
+}

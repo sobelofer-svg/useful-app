@@ -10,6 +10,9 @@ import {
   formatReminderTime,
   parseReminderTime,
   readReminderSettings,
+  reminderFromBackup,
+  rescheduleReminderOnStart,
+  syncReminderWithSettings,
 } from '../reminders';
 
 jest.mock('expo-notifications', () => ({
@@ -95,5 +98,71 @@ describe('applyReminder', () => {
     N.scheduleNotificationAsync.mockRejectedValueOnce(new Error('boom'));
     expect(await applyReminder(repos, { enabled: true, day: 3, time: '18:45' })).toBe('error');
     expect(repos.setting.get('reminderEnabled')).toBeUndefined();
+  });
+});
+
+describe('reminderFromBackup', () => {
+  const current = { enabled: false, day: 6 as const, time: '16:00' };
+  it('returns null when the backup holds no reminder settings (consent and lock are ignored)', () => {
+    expect(
+      reminderFromBackup(
+        [
+          { key: 'consentAcceptedAt', value: 'x' },
+          { key: 'appLockEnabled', value: 'true' },
+        ],
+        current,
+      ),
+    ).toBeNull();
+  });
+  it('merges valid values over the current ones and ignores invalid ones', () => {
+    expect(
+      reminderFromBackup(
+        [
+          { key: 'reminderEnabled', value: 'true' },
+          { key: 'reminderDay', value: '9' },
+          { key: 'reminderTime', value: '08:15' },
+        ],
+        current,
+      ),
+    ).toEqual({ enabled: true, day: 6, time: '08:15' });
+  });
+});
+
+describe('rescheduleReminderOnStart', () => {
+  it('schedules when on and permission is granted, without prompting', async () => {
+    const repos = makeRepos();
+    repos.setting.set('reminderEnabled', 'true');
+    repos.setting.set('reminderDay', '2');
+    repos.setting.set('reminderTime', '09:00');
+    N.getPermissionsAsync.mockResolvedValue(perm(true));
+    await rescheduleReminderOnStart(repos);
+    await rescheduleReminderOnStart(repos);
+    expect(N.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(N.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
+    expect(N.scheduleNotificationAsync.mock.calls[0][0]).toMatchObject({ identifier: REMINDER_ID });
+  });
+  it('does nothing when off, when permission is missing, or on errors', async () => {
+    const repos = makeRepos();
+    await rescheduleReminderOnStart(repos);
+    repos.setting.set('reminderEnabled', 'true');
+    N.getPermissionsAsync.mockResolvedValue(perm(false));
+    await rescheduleReminderOnStart(repos);
+    N.getPermissionsAsync.mockRejectedValue(new Error('x'));
+    await expect(rescheduleReminderOnStart(repos)).resolves.toBeUndefined();
+    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('syncReminderWithSettings', () => {
+  it('schedules when on, cancels when off, reports denied', async () => {
+    const repos = makeRepos();
+    expect(await syncReminderWithSettings(repos)).toBe('off');
+    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith(REMINDER_ID);
+    repos.setting.set('reminderEnabled', 'true');
+    N.getPermissionsAsync.mockResolvedValue(perm(true));
+    expect(await syncReminderWithSettings(repos)).toBe('ok');
+    expect(N.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    N.getPermissionsAsync.mockResolvedValue(perm(false, false));
+    expect(await syncReminderWithSettings(repos)).toBe('denied');
   });
 });

@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { makeRepos } from '@/test/makeRepos';
-import { renderWithRepos, seed } from '@/test/render';
+import { FREE_INFO } from '@/features/entitlements';
+import { makeEntitlements, renderWithRepos, seed } from '@/test/render';
 
 import { ServiceEditScreen } from '../ServiceEditScreen';
 
@@ -27,6 +28,20 @@ const fill = async () => {
   await fireEvent.changeText(screen.getByTestId('service-name'), 'OT');
   await fireEvent.changeText(screen.getByTestId('service-minutes'), '45');
 };
+
+it('disables adding a service while the plan status is loading instead of showing the paywall', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  const props = { onClose: jest.fn(), onUpgrade: jest.fn() };
+  await renderWithRepos(<ServiceEditScreen {...props} />, repos, {
+    entitlements: makeEntitlements({ loaded: false, isPro: false, info: FREE_INFO }),
+  });
+  expect(screen.getByText('Checking plan...')).toBeTruthy();
+  expect(screen.queryByTestId('service-limit')).toBeNull();
+  expect(screen.getByTestId('save')).toBeDisabled();
+  await fireEvent.press(screen.getByTestId('save'));
+  expect(props.onUpgrade).not.toHaveBeenCalled();
+});
 
 it('lets a free-plan user add their first service', async () => {
   const repos = makeRepos();

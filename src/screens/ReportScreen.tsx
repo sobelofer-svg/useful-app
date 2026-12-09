@@ -8,7 +8,7 @@ import { DateField } from '@/components/ui/DateField';
 import { useRepos } from '@/db/RepoContext';
 import type { Child, Contact, Service, Session } from '@/db/schema';
 import { useEntitlements } from '@/features/entitlementsContext';
-import { canExportPdf } from '@/features/entitlements';
+import { canExportPdf, planKnown } from '@/features/entitlements';
 import { exportReportPdf } from '@/features/exportReport';
 import { serviceDetailText } from '@/features/reportPdf';
 import {
@@ -49,7 +49,9 @@ function safeBuild(
 
 export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
   const repos = useRepos();
-  const { isPro } = useEntitlements();
+  const ent = useEntitlements();
+  const { isPro } = ent;
+  const planPending = !planKnown(ent);
   const { c, scheme } = useTheme();
   const [loaded, setLoaded] = useState<Loaded | null | undefined>(undefined);
   const [today, setToday] = useState(todayYmd());
@@ -93,7 +95,7 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
   const exportAllowed = canExportPdf(isPro);
 
   const onExport = async () => {
-    if (!loaded) return;
+    if (!loaded || planPending) return;
     // The paid plan is needed for PDFs; point to it instead of failing silently.
     if (!exportAllowed) return onUpgrade?.();
     if (!exportGuard.begin()) return;
@@ -125,7 +127,7 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
     return <View style={[styles.flex, { backgroundColor: c.background }]} />;
 
   const hasContent = !!data && (data.rows.length > 0 || data.entries.length > 0);
-  const canExport = hasContent && !exporting;
+  const canExport = hasContent && !exporting && !planPending;
 
   return (
     <ScrollView
@@ -222,7 +224,9 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
             loading={exporting}
             testID="export-pdf"
           />
-          {!exportAllowed ? (
+          {planPending ? (
+            <Text style={[styles.foot, { color: c.textSecondary }]}>Checking your plan...</Text>
+          ) : !exportAllowed ? (
             <Text style={[styles.foot, { color: c.textSecondary }]}>
               PDF export is part of the paid plan. Logging and the on-screen report stay free.
             </Text>

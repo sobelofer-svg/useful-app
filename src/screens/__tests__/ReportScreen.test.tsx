@@ -4,7 +4,8 @@ import { AppState } from 'react-native';
 
 import { exportReportPdf } from '@/features/exportReport';
 import { makeRepos } from '@/test/makeRepos';
-import { renderWithRepos, seed } from '@/test/render';
+import { FREE_INFO } from '@/features/entitlements';
+import { makeEntitlements, renderWithRepos, seed } from '@/test/render';
 
 import { ReportScreen } from '../ReportScreen';
 
@@ -216,6 +217,20 @@ it('sends free-plan users to the paywall instead of exporting', async () => {
   await fireEvent.press(screen.getByTestId('export-pdf'));
   expect(onUpgrade).toHaveBeenCalledTimes(1);
   expect(exportReportPdf).not.toHaveBeenCalled();
+});
+
+it('does not show the paywall prompt while the plan status is loading', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  const onUpgrade = jest.fn();
+  await renderWithRepos(<ReportScreen onUpgrade={onUpgrade} />, repos, {
+    entitlements: makeEntitlements({ loaded: false, isPro: false, info: FREE_INFO }),
+  });
+  expect(screen.getByText('Checking your plan...')).toBeTruthy();
+  expect(screen.queryByText(/part of the paid plan/)).toBeNull();
+  expect(screen.getByTestId('export-pdf')).toBeDisabled();
+  expect(exportReportPdf).not.toHaveBeenCalled();
+  expect(onUpgrade).not.toHaveBeenCalled();
 });
 
 it('shows provider and setting on the summary card', async () => {

@@ -1,6 +1,16 @@
 import Constants from 'expo-constants';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Alert, Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  Alert,
+  AppState,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 
 import { DeleteAllModal } from '@/components/DeleteAllModal';
 import { NotLegalAdvice } from '@/components/NotLegalAdvice';
@@ -13,20 +23,24 @@ import { useRepos } from '@/db/RepoContext';
 import { BackupError, formatSummary, summarizeBackup } from '@/features/backup';
 import { applyBackup, exportBackup, pickBackup } from '@/features/backupFiles';
 import { useEntitlements } from '@/features/entitlementsContext';
-import { canExportBackup, type PaywallReason } from '@/features/entitlements';
+import { canExportBackup, planKnown, type PaywallReason } from '@/features/entitlements';
 import { manageUrl, statusText } from '@/features/subscriptionText';
 import { disableAppLock, enableAppLock, isAppLockEnabled } from '@/features/appLock';
 import { deleteAllData } from '@/features/deleteAllData';
+import { createReminderController } from '@/features/reminderController';
 import {
   WEEKDAYS,
   applyReminder,
   getReminderPermission,
   readReminderSettings,
+  syncReminderWithSettings,
+  type ReminderChangeResult,
   type ReminderSettings,
   type Weekday,
 } from '@/features/reminders';
 import { todayYmd } from '@/lib/dates';
 import { openUrl } from '@/lib/openUrl';
+import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { useSaveGuard } from '@/lib/useSaveGuard';
 import { radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -137,7 +151,6 @@ export function SettingsScreen({
 }) {
   const repos = useRepos();
   const { c } = useTheme();
-  const reminderGuard = useSaveGuard();
   const lockGuard = useSaveGuard();
   const deleteGuard = useSaveGuard();
   const exportGuard = useSaveGuard();
@@ -164,31 +177,51 @@ export function SettingsScreen({
 
   const openSystemSettings = () => void Linking.openSettings();
 
-  const changeReminder = useCallback(
-    async (patch: Partial<ReminderSettings>) => {
-      if (!reminderGuard.begin()) return;
-      const next = { ...reminder, ...patch };
-      const result = await applyReminder(repos, next);
-      reminderGuard.release();
-      if (result === 'ok') {
-        setReminder(next);
-        setNotifBlocked(false);
-      } else if (result === 'denied') {
-        setNotifBlocked(true);
-        Alert.alert(
-          'Notifications are off',
-          'To get a weekly reminder, allow notifications for this app in your phone settings.',
-          [
-            { text: 'Not now', style: 'cancel' },
-            { text: 'Open Settings', onPress: openSystemSettings },
-          ],
-        );
-      } else {
-        Alert.alert('Could not set the reminder', 'Please try again.');
-      }
-    },
-    [reminder, repos, reminderGuard],
+  // Re-read the lock state when the screen regains focus or the app returns to the foreground,
+  // so a lock turned off by the lock screen (device passcode removed) is not shown as on.
+  const refreshLock = useCallback(() => setLockOn(isAppLockEnabled(repos)), [repos]);
+  useRefreshOnFocus(refreshLock);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') refreshLock();
+    });
+    return () => sub.remove();
+  }, [refreshLock]);
+
+  const showReminderResult = useCallback((result: ReminderChangeResult) => {
+    if (result === 'denied') {
+      setNotifBlocked(true);
+      Alert.alert(
+        'Notifications are off',
+        'To get a weekly reminder, allow notifications for this app in your phone settings.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open Settings', onPress: openSystemSettings },
+        ],
+      );
+    } else if (result === 'error') {
+      Alert.alert('Could not set the reminder', 'Please try again.');
+    }
+  }, []);
+
+  // The screen shows every change at once. Saving runs behind it: changes are debounced, and only
+  // the newest selection is saved and scheduled, so fast spinner ticks are never dropped.
+  const [controller] = useState(() =>
+    createReminderController({
+      initial: reminder,
+      apply: (next) => applyReminder(repos, next),
+      onChange: setReminder,
+      onSaved: () => setNotifBlocked(false),
+      onFailed: (result, lastSaved) => {
+        setReminder(lastSaved);
+        showReminderResult(result);
+      },
+    }),
   );
+  // Save a pending change if the screen closes before the debounce fires.
+  useEffect(() => () => void controller.flush(), [controller]);
+
+  const changeReminder = (patch: Partial<ReminderSettings>) => controller.change(patch);
 
   const changeLock = async (on: boolean) => {
     if (!lockGuard.begin()) return;
@@ -216,6 +249,7 @@ export function SettingsScreen({
   };
 
   const startExport = async () => {
+    if (!planKnown(ent)) return;
     if (!canExportBackup(ent.isPro)) return onUpgrade('backup');
     if (!exportGuard.begin()) return;
     try {
@@ -229,8 +263,11 @@ export function SettingsScreen({
           `${missingFiles} ${missingFiles === 1 ? 'photo or attachment' : 'photos or attachments'} could not be found on this phone and ${missingFiles === 1 ? 'was' : 'were'} left out.`,
         );
       }
-    } catch {
-      Alert.alert('Could not create the backup', 'Please try again.');
+    } catch (e) {
+      Alert.alert(
+        'Could not create the backup',
+        e instanceof BackupError ? e.message : 'Please try again.',
+      );
     } finally {
       exportGuard.release();
     }
@@ -245,11 +282,22 @@ export function SettingsScreen({
       const summary = formatSummary(summarizeBackup(picked.parsed.data));
       const ok = await confirmReplace(
         'Replace all data with this backup?',
-        `This backup has ${summary}.\n\nImporting replaces everything currently stored in this app on this phone. This cannot be undone.`,
+        `This backup has ${summary}.\n\nImporting replaces everything currently stored in this app on this phone. Reminder settings are restored. App lock is not restored, so it stays as set on this phone. This cannot be undone.`,
       );
       if (!ok) return;
       const done = applyBackup(repos, picked.parsed);
-      Alert.alert('Backup imported', `Restored ${formatSummary(done)}.`);
+      // Reminder preferences came back with the data: show them and put the notification in step.
+      const restored = readReminderSettings(repos);
+      controller.reset(restored);
+      const sync = await syncReminderWithSettings(repos);
+      setNotifBlocked(sync === 'denied');
+      const reminderNote =
+        sync === 'denied'
+          ? ' Notifications are turned off for this app, so the weekly reminder will not appear.'
+          : sync === 'error'
+            ? ' The weekly reminder could not be scheduled; check Settings > Reminders.'
+            : '';
+      Alert.alert('Backup imported', `Restored ${formatSummary(done)}.${reminderNote}`);
     } catch (e) {
       Alert.alert(
         'Could not import the backup',
@@ -308,8 +356,7 @@ export function SettingsScreen({
           label="Weekly reminder"
           hint="A notification on this phone. Nothing is sent anywhere."
           value={reminder.enabled}
-          disabled={reminderGuard.saving}
-          onValueChange={(v) => void changeReminder({ enabled: v })}
+          onValueChange={(v) => changeReminder({ enabled: v })}
         />
         {reminder.enabled ? (
           <View style={styles.fields}>
@@ -317,13 +364,13 @@ export function SettingsScreen({
               label="Day"
               options={WEEKDAYS.map((d) => ({ value: String(d.value), label: d.label }))}
               value={String(reminder.day)}
-              onChange={(v) => void changeReminder({ day: Number(v) as Weekday })}
+              onChange={(v) => changeReminder({ day: Number(v) as Weekday })}
             />
             <TimeField
               testID="reminder-time"
               label="Time"
               value={reminder.time}
-              onChange={(time) => void changeReminder({ time })}
+              onChange={(time) => changeReminder({ time })}
             />
             {notifBlocked ? (
               <View style={styles.fields}>
@@ -400,8 +447,8 @@ export function SettingsScreen({
         <LinkRow
           testID="export-backup"
           label="Export backup file"
-          detail={ent.isPro ? undefined : 'Paid plan'}
-          onPress={exportGuard.saving ? undefined : () => void startExport()}
+          detail={!planKnown(ent) ? 'Checking plan...' : ent.isPro ? undefined : 'Paid plan'}
+          onPress={exportGuard.saving || !planKnown(ent) ? undefined : () => void startExport()}
         />
         <LinkRow
           testID="import-backup"
@@ -411,8 +458,8 @@ export function SettingsScreen({
         <View style={styles.fields}>
           <Text style={[styles.hint, { color: c.textSecondary }]}>
             A backup is one file with your child&apos;s records and photos. It is not encrypted, so
-            keep it somewhere private. Importing replaces all data on this phone, and is always
-            free.
+            keep it somewhere private. Importing replaces all data on this phone and restores
+            reminder settings, but not app lock. It is always free.
           </Text>
         </View>
       </Section>

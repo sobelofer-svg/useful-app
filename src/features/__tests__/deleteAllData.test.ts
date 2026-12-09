@@ -81,3 +81,35 @@ it('compacts the database after the wipe so deleted rows do not linger in free p
   // The real VACUUM runs against SQLite without error and outside the transaction.
   expect(() => repos.maintenance.compact()).not.toThrow();
 });
+
+it('cancels notifications only after the database delete has committed', async () => {
+  const repos = seedAll();
+  const order: string[] = [];
+  const origTx = repos.transaction.bind(repos);
+  jest.spyOn(repos, 'transaction').mockImplementation((fn) => {
+    const out = origTx(fn);
+    order.push('committed');
+    return out;
+  });
+  await deleteAllData(repos, {
+    cancelNotifications: jest.fn().mockImplementation(async () => void order.push('cancel')),
+    deleteAttachments: jest.fn(),
+    clearReports: jest.fn(),
+  });
+  expect(order).toEqual(['committed', 'cancel']);
+});
+
+it('keeps the reminder and the data when the database delete fails', async () => {
+  const repos = seedAll();
+  jest.spyOn(repos, 'transaction').mockImplementation(() => {
+    throw new Error('db');
+  });
+  const deps = {
+    cancelNotifications: jest.fn().mockResolvedValue(undefined),
+    deleteAttachments: jest.fn(),
+    clearReports: jest.fn(),
+  };
+  await expect(deleteAllData(repos, deps)).rejects.toThrow('db');
+  expect(deps.cancelNotifications).not.toHaveBeenCalled();
+  expect(deps.deleteAttachments).not.toHaveBeenCalled();
+});

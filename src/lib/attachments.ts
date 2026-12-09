@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
 /** Attachments live in `<document directory>/attachments`; the DB stores only the relative path. */
@@ -41,12 +42,56 @@ export function isSafeAttachmentPath(relativePath: string): boolean {
   );
 }
 
-/** Copies a picked file into the app's document folder; returns the relative path to store in the DB. */
-export function saveAttachment(sourceUri: string): string {
+/** Longest side of a stored photo, in pixels. Keeps files (and backups) small. */
+export const MAX_ATTACHMENT_SIDE = 1600;
+export const ATTACHMENT_JPEG_QUALITY = 0.7;
+
+/** Downscales and re-encodes as JPEG into a temp file; returns its uri. */
+async function downscaleToJpeg(sourceUri: string): Promise<string> {
+  const context = ImageManipulator.manipulate(sourceUri);
+  try {
+    const original = await context.renderAsync();
+    let ref = original;
+    if (Math.max(original.width, original.height) > MAX_ATTACHMENT_SIDE) {
+      const landscape = original.width >= original.height;
+      ref = await context
+        .resize(landscape ? { width: MAX_ATTACHMENT_SIDE } : { height: MAX_ATTACHMENT_SIDE })
+        .renderAsync();
+    }
+    const saved = await ref.saveAsync({
+      format: SaveFormat.JPEG,
+      compress: ATTACHMENT_JPEG_QUALITY,
+    });
+    return saved.uri;
+  } finally {
+    context.release();
+  }
+}
+
+/**
+ * Stores a picked photo in the app's document folder, downscaled to MAX_ATTACHMENT_SIDE and saved
+ * as JPEG. If the image cannot be processed, the original file is copied unchanged so the user
+ * never loses a photo. Returns the relative path to store in the DB.
+ */
+export async function saveAttachment(sourceUri: string): Promise<string> {
   const dir = new Directory(Paths.document, ATTACHMENT_DIR);
   dir.create({ idempotent: true, intermediates: true });
-  const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}.${extensionOf(sourceUri)}`;
-  new File(sourceUri).copy(new File(dir, name));
+  const base = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  let processedUri: string | null = null;
+  try {
+    processedUri = await downscaleToJpeg(sourceUri);
+  } catch {
+    processedUri = null;
+  }
+  const name = `${base}.${processedUri ? 'jpg' : extensionOf(sourceUri)}`;
+  new File(processedUri ?? sourceUri).copy(new File(dir, name));
+  if (processedUri) {
+    try {
+      new File(processedUri).delete();
+    } catch {
+      // Cache copy; the system clears it.
+    }
+  }
   return `${ATTACHMENT_DIR}/${name}`;
 }
 
@@ -99,7 +144,7 @@ export const previewUri = (a: AttachmentState): string | null =>
  * call `finalizeAttachment` after the DB write succeeds so the old file is removed only then.
  * If the DB write fails, call `deleteAttachment(next)` when `next !== state.path`.
  */
-export function commitAttachment(state: AttachmentState): string | null {
+export async function commitAttachment(state: AttachmentState): Promise<string | null> {
   return state.pendingUri ? saveAttachment(state.pendingUri) : state.path;
 }
 

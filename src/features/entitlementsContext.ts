@@ -13,7 +13,7 @@ export type PlansState =
 
 export type EntitlementsValue = {
   mode: PurchasesMode;
-  /** False until the first status read finishes; gates treat this as the free plan. */
+  /** False until the first status read finishes (or fails); gates show a short loading state, see `planKnown`. */
   loaded: boolean;
   info: ProInfo;
   isPro: boolean;

@@ -7,6 +7,7 @@ import { deleteChildWithFiles } from './deleteCascade';
 import { clearOldBackups } from './backupFiles';
 import { clearOldReports } from './exportReport';
 import { cancelAllNotifications } from './reminders';
+import { setScreenPrivacy } from './screenPrivacy';
 
 /** Folders left by an interrupted backup import (see `createAttachmentStore`). */
 const IMPORT_DIRS = ['attachments-import', 'attachments-old'] as const;
@@ -49,25 +50,26 @@ const defaultDeps: DeleteAllDeps = {
 };
 
 /**
- * Erases everything the app stores: scheduled reminders, all DB rows (children cascade to
+ * Erases everything the app stores: all DB rows (children cascade to
  * services, sessions and contacts; settings including consent), attachment files, cached
  * report PDFs, backups and temp copies. The database file is then compacted so deleted rows do not
- * remain in free pages. Files are removed only after the DB delete commits. A notification-cancel
+ * remain in free pages. Notifications and files are removed only after the DB delete commits, so a failed delete leaves the reminder in place. A notification-cancel
  * failure does not stop the wipe. After this the app should show Welcome.
  */
 export async function deleteAllData(
   repos: Repositories,
   deps: DeleteAllDeps = defaultDeps,
 ): Promise<void> {
+  repos.transaction((r) => {
+    for (const child of r.child.list()) deleteChildWithFiles(r, child.id, () => {});
+    for (const key of SETTING_KEYS) r.setting.delete(key);
+  });
+  void setScreenPrivacy(false); // the lock setting is gone
   try {
     await deps.cancelNotifications();
   } catch {
     // Best effort; a stray reminder carries no data.
   }
-  repos.transaction((r) => {
-    for (const child of r.child.list()) deleteChildWithFiles(r, child.id, () => {});
-    for (const key of SETTING_KEYS) r.setting.delete(key);
-  });
   try {
     repos.maintenance.compact();
   } catch {

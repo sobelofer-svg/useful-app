@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { useEffect } from 'react';
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,6 +11,7 @@ import { RepoProvider } from '@/db/RepoContext';
 import { createRepositories } from '@/db/repositories';
 import { clearOldBackups } from '@/features/backupFiles';
 import { EntitlementsProvider } from '@/features/EntitlementsProvider';
+import { rescheduleReminderOnStart } from '@/features/reminders';
 import { clearOldReports } from '@/features/exportReport';
 
 const repos = createRepositories(db);
@@ -20,6 +22,11 @@ clearOldBackups();
 
 export default function RootLayout() {
   const { success, error } = useMigrations(db, migrations);
+
+  // Keep the weekly reminder scheduled (the system can drop it); safe to repeat.
+  useEffect(() => {
+    if (success) void rescheduleReminderOnStart(repos);
+  }, [success]);
 
   if (error) {
     return (

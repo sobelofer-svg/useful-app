@@ -8,7 +8,7 @@ import { FormScreen } from '@/components/ui/Screen';
 import { FieldError, TextField } from '@/components/ui/TextField';
 import { useRepos } from '@/db/RepoContext';
 import { useEntitlements } from '@/features/entitlementsContext';
-import { PAYWALL_REASON_TEXT, canAddService } from '@/features/entitlements';
+import { PAYWALL_REASON_TEXT, canAddService, planKnown } from '@/features/entitlements';
 import {
   FREQUENCY_OPTIONS,
   SERVICE_PRESETS,
@@ -37,7 +37,10 @@ export function ServiceEditScreen({
 }) {
   const repos = useRepos();
   const { c } = useTheme();
-  const { isPro } = useEntitlements();
+  const ent = useEntitlements();
+  const { isPro } = ent;
+  // Adding a service is gated; wait for the plan status instead of flashing the paywall.
+  const planPending = !planKnown(ent);
   const child = useMemo(() => repos.child.list()[0], [repos]);
   const existing = useMemo(
     () => (serviceId ? repos.service.get(serviceId) : undefined),
@@ -46,8 +49,10 @@ export function ServiceEditScreen({
   // Editing an existing service is never blocked; only adding a new active one.
   const addBlocked = useMemo(
     () =>
-      !existing && !canAddService(isPro, child ? repos.service.listByChild(child.id).length : 0),
-    [existing, isPro, child, repos],
+      !existing &&
+      !planPending &&
+      !canAddService(isPro, child ? repos.service.listByChild(child.id).length : 0),
+    [existing, isPro, planPending, child, repos],
   );
   const [values, setValues] = useState<ServiceFormValues>(() =>
     existing ? serviceToForm(existing) : emptyServiceForm(),
@@ -75,6 +80,7 @@ export function ServiceEditScreen({
   };
 
   const save = () => {
+    if (!existing && planPending) return;
     if (addBlocked) return onUpgrade();
     const found = validateServiceForm(values);
     if (Object.keys(found).length > 0) return setErrors(found);
@@ -114,9 +120,11 @@ export function ServiceEditScreen({
       footer={
         <>
           <Button
-            label={addBlocked ? 'See paid plan' : 'Save'}
+            label={
+              !existing && planPending ? 'Checking plan...' : addBlocked ? 'See paid plan' : 'Save'
+            }
             onPress={save}
-            disabled={guard.saving}
+            disabled={guard.saving || (!existing && planPending)}
             testID="save"
           />
           {existing ? (

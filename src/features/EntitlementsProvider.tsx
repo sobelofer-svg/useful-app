@@ -8,6 +8,8 @@ import {
   type PurchasesClient,
   type RestoreOutcome,
 } from './entitlements';
+import { useOptionalRepos } from '@/db/RepoContext';
+import type { Repositories } from '@/db/repositories';
 import { createPurchasesClient } from './purchasesClient';
 
 import {
@@ -20,6 +22,22 @@ let defaultClient: PurchasesClient | null = null;
 /** One client per app run; RevenueCat must be configured only once. */
 const getDefaultClient = () => (defaultClient ??= createPurchasesClient(Platform.OS));
 
+function readCachedPro(repos: Repositories | null): boolean {
+  try {
+    return repos?.setting.get('proStatusCached') === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeCachedPro(repos: Repositories | null, isPro: boolean): void {
+  try {
+    repos?.setting.set('proStatusCached', String(isPro));
+  } catch {
+    // The cache is a convenience only.
+  }
+}
+
 export function EntitlementsProvider({
   client: injected,
   children,
@@ -28,7 +46,19 @@ export function EntitlementsProvider({
   children: ReactNode;
 }) {
   const client = useMemo(() => injected ?? getDefaultClient(), [injected]);
-  const [info, setInfo] = useState<ProInfo>(FREE_INFO);
+  const repos = useOptionalRepos();
+  // Last known paid status, so a paying user is not shown the paywall while offline or loading.
+  // Only a live RevenueCat answer is cached; the dev switch and "unavailable" mode never are.
+  const [info, setInfoState] = useState<ProInfo>(() =>
+    client.mode === 'live' && readCachedPro(repos) ? { ...FREE_INFO, isPro: true } : FREE_INFO,
+  );
+  const setInfo = useCallback(
+    (next: ProInfo) => {
+      setInfoState(next);
+      if (client.mode === 'live') writeCachedPro(repos, next.isPro);
+    },
+    [client.mode, repos],
+  );
   const [loaded, setLoaded] = useState(false);
   const [plans, setPlans] = useState<PlansState>({ status: 'idle' });
   const alive = useRef(true);
@@ -52,7 +82,7 @@ export function EntitlementsProvider({
       unsubscribe();
       sub.remove();
     };
-  }, [client]);
+  }, [client, setInfo]);
 
   const loadPlans = useCallback(async () => {
     setPlans({ status: 'loading' });
@@ -74,7 +104,7 @@ export function EntitlementsProvider({
         return 'error';
       }
     },
-    [client],
+    [client, setInfo],
   );
 
   const restore = useCallback(async (): Promise<RestoreOutcome> => {
@@ -85,11 +115,11 @@ export function EntitlementsProvider({
     } catch {
       return 'error';
     }
-  }, [client]);
+  }, [client, setInfo]);
 
   const setDevPro = useCallback(
     (value: boolean) => {
-      if (client.mode === 'dev' && client.setDevPro) setInfo(client.setDevPro(value));
+      if (client.mode === 'dev' && client.setDevPro) setInfoState(client.setDevPro(value));
     },
     [client],
   );

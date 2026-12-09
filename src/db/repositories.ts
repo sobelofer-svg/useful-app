@@ -36,6 +36,8 @@ export const SETTING_KEYS = [
   'reminderTime',
   'appLockEnabled',
   'schemaVersion',
+  /** Last known paid-plan status ('true'/'false'), used until the store answers. */
+  'proStatusCached',
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 

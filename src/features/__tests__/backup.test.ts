@@ -119,19 +119,51 @@ describe('round trip', () => {
     expect(target.contact.listByChild(1)).toEqual(data.contacts);
   });
 
-  it('round-trips an empty database', () => {
+  it('rejects a backup with no children', () => {
     const empty = buildBackupData(
       { children: [], services: [], sessions: [], contacts: [], settings: {} },
       { exportedAt: '2026-12-09T10:00:00.000Z', appVersion: '1.0.0' },
     );
-    const parsed = readArchive(createArchive(empty, new Map()));
-    expect(summarizeBackup(parsed.data)).toEqual({
-      children: 0,
-      services: 0,
-      sessions: 0,
-      contacts: 0,
-      photos: 0,
-    });
+    expect(() => readArchive(createArchive(empty, new Map()))).toThrow(
+      'This backup has no data to restore.',
+    );
+  });
+
+  it('refuses to create a backup beyond the limits import enforces', () => {
+    const data = sampleData();
+    const tooManyChildren = {
+      ...data,
+      children: Array.from({ length: LIMITS.children + 1 }, (_, i) => ({
+        ...data.children[0],
+        id: i + 1,
+      })),
+    };
+    expect(() => createArchive(tooManyChildren, new Map())).toThrow(BackupError);
+    const files = new Map([['attachments/a.jpg', new Uint8Array(LIMITS.attachmentBytes + 1)]]);
+    const withPhoto = {
+      ...data,
+      sessions: [{ ...data.sessions[0], photoPath: 'attachments/a.jpg' }],
+      contacts: data.contacts.map((c) => ({ ...c, attachmentPath: null })),
+    };
+    expect(() => createArchive(withPhoto, files)).toThrow(/too large to export/);
+  });
+
+  it('keeps the archive limit above the total limit so export output can always be imported', () => {
+    expect(LIMITS.archiveBytes).toBeGreaterThanOrEqual(LIMITS.totalBytes + LIMITS.entries * 100);
+  });
+
+  it('does not write the cached paid status into a backup', () => {
+    const d = buildBackupData(
+      {
+        children: [],
+        services: [],
+        sessions: [],
+        contacts: [],
+        settings: { proStatusCached: 'true', reminderDay: '3' },
+      },
+      { exportedAt: '2026-12-09T10:00:00.000Z', appVersion: '1.0.0' },
+    );
+    expect(d.settings).toEqual([{ key: 'reminderDay', value: '3' }]);
   });
 
   it('names the file by date and summarizes with plural forms', () => {

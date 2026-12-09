@@ -124,3 +124,11 @@ Notes:
 - RevenueCat setup the owner must do: entitlement `pro`; an offering marked current (or with identifier `default`) holding a Monthly package and an Annual package, each attached to a store subscription product (product IDs are the owner's choice, for example `iep_pro_monthly` and `iep_pro_yearly`, created in both App Store Connect and Play Console). Prices shown in the app come from the store, so nothing in code changes when prices do.
 - Backups are `.ieptracker` zip files (`backup.json` plus `attachments/`). Import is always free; export is a paid feature. The file is not encrypted.
 - CI runs lint, typecheck and tests on every pull request.
+
+## 6. Release checklist
+
+Before building for the stores:
+
+- Run `npm run check:release`. It fails while any `example.com` placeholder URL is left in `src/`, `app.json` or `eas.json` (today: the privacy policy and terms URLs in `src/config.ts`). Replace them with the real published pages. It is not wired into CI yet, so run it by hand.
+- Set the RevenueCat keys (`EXPO_PUBLIC_REVENUECAT_IOS_KEY` / `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY`) for the production EAS profile.
+- Run lint, typecheck and the full test suite.

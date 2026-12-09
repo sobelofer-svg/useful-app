@@ -5,9 +5,13 @@ import { Platform } from 'react-native';
 
 import type { Repositories } from '@/db/repositories';
 
+import { readReminderSettings, reminderFromBackup, writeReminderSettings } from './reminders';
+
 import {
   BackupError,
   LIMITS,
+  assertFileSizes,
+  assertRowCounts,
   backupFileName,
   buildBackupData,
   createArchive,
@@ -52,6 +56,7 @@ export async function exportBackup(
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available');
 
   const children = repos.child.list();
+  if (children.length === 0) throw new BackupError('There is no data to back up yet.');
   const base = buildBackupData(
     {
       children,
@@ -63,13 +68,25 @@ export async function exportBackup(
     { exportedAt: (options.now ?? new Date()).toISOString(), appVersion: options.appVersion },
   );
 
+  // Same limits as import: fail before reading photos into memory or writing anything.
+  assertRowCounts(base);
+
   // A record whose file is gone keeps its text; only the dead reference is left out.
-  const files = new Map<string, Uint8Array>();
   const wanted = referencedAttachments(base);
+  const present: { path: string; file: File; size: number }[] = [];
   for (const path of wanted) {
     try {
       const file = new File(Paths.document, path);
-      if (file.exists) files.set(path, file.bytesSync());
+      if (file.exists) present.push({ path, file, size: file.size });
+    } catch {
+      // Treated as missing.
+    }
+  }
+  assertFileSizes(present.map((p) => p.size));
+  const files = new Map<string, Uint8Array>();
+  for (const { path, file } of present) {
+    try {
+      files.set(path, file.bytesSync());
     } catch {
       // Treated as missing.
     }
@@ -218,6 +235,9 @@ export function applyBackup(
         sessions: data.sessions,
         contacts: data.contacts,
       });
+      // Only reminder preferences come back. Consent and app lock stay as they are on this phone.
+      const restored = reminderFromBackup(data.settings, readReminderSettings(r));
+      if (restored) writeReminderSettings(r, restored);
       store.swap();
     });
   } catch (e) {

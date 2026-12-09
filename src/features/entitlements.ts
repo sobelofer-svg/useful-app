@@ -9,6 +9,12 @@ export const FREE_SERVICE_LIMIT = 1;
 export const canAddService = (isPro: boolean, activeServiceCount: number): boolean =>
   isPro || activeServiceCount < FREE_SERVICE_LIMIT;
 
+/**
+ * True once the plan status is known: the first store answer arrived, or a cached paid status is
+ * in use. Until then gates show a short "checking" state instead of the paywall.
+ */
+export const planKnown = (e: { loaded: boolean; isPro: boolean }): boolean => e.loaded || e.isPro;
+
 export const canExportPdf = (isPro: boolean): boolean => isPro;
 
 export const canExportBackup = (isPro: boolean): boolean => isPro;

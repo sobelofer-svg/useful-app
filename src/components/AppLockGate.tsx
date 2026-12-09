@@ -19,6 +19,7 @@ import {
   disableAppLock,
   isAppLockEnabled,
   shouldLockOnReturn,
+  syncScreenPrivacy,
 } from '@/features/appLock';
 import { spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -39,6 +40,10 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   // On iOS the Face ID / passcode sheet makes the app 'inactive'. A slow passcode entry must not
   // count as time away, or the app would lock again right after a successful unlock.
   const authenticating = useRef(false);
+
+  useEffect(() => {
+    void syncScreenPrivacy(repos);
+  }, [repos]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next: AppStateStatus) => {

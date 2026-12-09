@@ -94,14 +94,14 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
     setErrors({});
   };
 
-  const save = () => {
+  const save = async () => {
     const found = validateSessionForm(values);
     if (Object.keys(found).length > 0) return setErrors(found);
     if (!guard.begin()) return;
     const previous = existing?.photoPath ?? null;
     let photoPath: string | null = null;
     try {
-      photoPath = commitAttachment(values.photo);
+      photoPath = await commitAttachment(values.photo);
       const input = { ...sessionFormToInput(values), photoPath };
       if (existing) repos.session.update(existing.id, input);
       else repos.session.create(input);
@@ -143,7 +143,7 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
       raised
       footer={
         <>
-          <Button label="Save" onPress={save} disabled={guard.saving} testID="save" />
+          <Button label="Save" onPress={() => void save()} disabled={guard.saving} testID="save" />
           {existing ? (
             <Button label="Delete session" variant="destructive" onPress={remove} testID="delete" />
           ) : null}
