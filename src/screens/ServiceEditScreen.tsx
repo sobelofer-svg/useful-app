@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet, Text } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { ChoiceChips } from '@/components/ui/ChoiceChips';
@@ -7,6 +7,8 @@ import { useSaveGuard } from '@/lib/useSaveGuard';
 import { FormScreen } from '@/components/ui/Screen';
 import { FieldError, TextField } from '@/components/ui/TextField';
 import { useRepos } from '@/db/RepoContext';
+import { useEntitlements } from '@/features/entitlementsContext';
+import { PAYWALL_REASON_TEXT, canAddService } from '@/features/entitlements';
 import {
   FREQUENCY_OPTIONS,
   SERVICE_PRESETS,
@@ -18,21 +20,34 @@ import {
   type ServiceFormValues,
 } from '@/features/serviceForm';
 import { GENERAL_ERROR, toFieldErrors, type FieldErrors } from '@/lib/formErrors';
+import { typography } from '@/theme/tokens';
+import { useTheme } from '@/theme/useTheme';
 
 const PRESET_OPTIONS = SERVICE_PRESETS.map((p) => ({ value: p, label: p }));
 
 export function ServiceEditScreen({
   serviceId,
   onClose,
+  onUpgrade,
 }: {
   serviceId?: number;
   onClose: () => void;
+  /** Opens the paywall when the free plan's service limit is reached. */
+  onUpgrade: () => void;
 }) {
   const repos = useRepos();
+  const { c } = useTheme();
+  const { isPro } = useEntitlements();
   const child = useMemo(() => repos.child.list()[0], [repos]);
   const existing = useMemo(
     () => (serviceId ? repos.service.get(serviceId) : undefined),
     [repos, serviceId],
+  );
+  // Editing an existing service is never blocked; only adding a new active one.
+  const addBlocked = useMemo(
+    () =>
+      !existing && !canAddService(isPro, child ? repos.service.listByChild(child.id).length : 0),
+    [existing, isPro, child, repos],
   );
   const [values, setValues] = useState<ServiceFormValues>(() =>
     existing ? serviceToForm(existing) : emptyServiceForm(),
@@ -60,6 +75,7 @@ export function ServiceEditScreen({
   };
 
   const save = () => {
+    if (addBlocked) return onUpgrade();
     const found = validateServiceForm(values);
     if (Object.keys(found).length > 0) return setErrors(found);
     if (!child) return setErrors({ name: 'Add your child first' });
@@ -97,13 +113,23 @@ export function ServiceEditScreen({
     <FormScreen
       footer={
         <>
-          <Button label="Save" onPress={save} disabled={guard.saving} testID="save" />
+          <Button
+            label={addBlocked ? 'See paid plan' : 'Save'}
+            onPress={save}
+            disabled={guard.saving}
+            testID="save"
+          />
           {existing ? (
             <Button label="Archive service" variant="destructive" onPress={archive} />
           ) : null}
         </>
       }
     >
+      {addBlocked ? (
+        <Text testID="service-limit" style={[styles.limit, { color: c.textSecondary }]}>
+          {PAYWALL_REASON_TEXT.services}
+        </Text>
+      ) : null}
       <ChoiceChips label="Type" options={PRESET_OPTIONS} value={preset} onChange={pickPreset} />
       <TextField
         label="Service name"
@@ -147,3 +173,5 @@ export function ServiceEditScreen({
     </FormScreen>
   );
 }
+
+const styles = StyleSheet.create({ limit: { ...typography.callout } });

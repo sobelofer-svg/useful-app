@@ -8,12 +8,15 @@ import { db } from '@/db/client';
 import { AppLockGate } from '@/components/AppLockGate';
 import { RepoProvider } from '@/db/RepoContext';
 import { createRepositories } from '@/db/repositories';
+import { clearOldBackups } from '@/features/backupFiles';
+import { EntitlementsProvider } from '@/features/EntitlementsProvider';
 import { clearOldReports } from '@/features/exportReport';
 
 const repos = createRepositories(db);
 
 // Reports hold child data; remove any left in the cache by an earlier session.
 clearOldReports();
+clearOldBackups();
 
 export default function RootLayout() {
   const { success, error } = useMigrations(db, migrations);
@@ -36,18 +39,24 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <RepoProvider repos={repos}>
-        <AppLockGate>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
-            <Stack.Screen name="child-setup" options={{ headerShown: true, title: 'Your child' }} />
-            <Stack.Screen name="services" options={{ headerShown: true, title: 'Services' }} />
-            <Stack.Screen name="service-edit" options={{ headerShown: true, title: 'Service' }} />
-            <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
-            <Stack.Screen name="log-session" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="contact" options={{ presentation: 'modal' }} />
-          </Stack>
-        </AppLockGate>
+        <EntitlementsProvider>
+          <AppLockGate>
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
+              <Stack.Screen
+                name="child-setup"
+                options={{ headerShown: true, title: 'Your child' }}
+              />
+              <Stack.Screen name="services" options={{ headerShown: true, title: 'Services' }} />
+              <Stack.Screen name="service-edit" options={{ headerShown: true, title: 'Service' }} />
+              <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
+              <Stack.Screen name="log-session" options={{ presentation: 'modal' }} />
+              <Stack.Screen name="contact" options={{ presentation: 'modal' }} />
+              <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
+            </Stack>
+          </AppLockGate>
+        </EntitlementsProvider>
       </RepoProvider>
     </SafeAreaProvider>
   );

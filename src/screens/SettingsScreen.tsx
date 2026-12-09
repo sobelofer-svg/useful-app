@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { DeleteAllModal } from '@/components/DeleteAllModal';
 import { NotLegalAdvice } from '@/components/NotLegalAdvice';
@@ -10,6 +10,11 @@ import { FormScreen } from '@/components/ui/Screen';
 import { TimeField } from '@/components/ui/TimeField';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '@/config';
 import { useRepos } from '@/db/RepoContext';
+import { BackupError, formatSummary, summarizeBackup } from '@/features/backup';
+import { applyBackup, exportBackup, pickBackup } from '@/features/backupFiles';
+import { useEntitlements } from '@/features/entitlementsContext';
+import { canExportBackup, type PaywallReason } from '@/features/entitlements';
+import { manageUrl, statusText } from '@/features/subscriptionText';
 import { disableAppLock, enableAppLock, isAppLockEnabled } from '@/features/appLock';
 import { deleteAllData } from '@/features/deleteAllData';
 import {
@@ -20,6 +25,8 @@ import {
   type ReminderSettings,
   type Weekday,
 } from '@/features/reminders';
+import { todayYmd } from '@/lib/dates';
+import { openUrl } from '@/lib/openUrl';
 import { useSaveGuard } from '@/lib/useSaveGuard';
 import { radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -101,27 +108,42 @@ function SwitchRow({
   );
 }
 
-const openUrl = (url: string) => {
-  Linking.openURL(url).catch(() =>
-    Alert.alert('Could not open the link', 'Check your connection and try again.'),
+/** Shows a two-button confirmation and resolves true only if the destructive button is pressed. */
+const confirmReplace = (title: string, message: string) =>
+  new Promise<boolean>((resolve) =>
+    Alert.alert(
+      title,
+      message,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Replace all data', style: 'destructive', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ),
   );
-};
 
 export function SettingsScreen({
   onEditChild,
   onEditServices,
   onDeleted,
+  onUpgrade,
 }: {
   onEditChild: () => void;
   onEditServices: () => void;
   /** Called after all data is erased; the route sends the user to Welcome. */
   onDeleted: () => void;
+  /** Opens the paywall. */
+  onUpgrade: (reason?: PaywallReason) => void;
 }) {
   const repos = useRepos();
   const { c } = useTheme();
   const reminderGuard = useSaveGuard();
   const lockGuard = useSaveGuard();
   const deleteGuard = useSaveGuard();
+  const exportGuard = useSaveGuard();
+  const importGuard = useSaveGuard();
+  const restoreGuard = useSaveGuard();
+  const ent = useEntitlements();
 
   const [reminder, setReminder] = useState<ReminderSettings>(() => readReminderSettings(repos));
   const [notifBlocked, setNotifBlocked] = useState(false);
@@ -190,6 +212,72 @@ export function SettingsScreen({
       }
     } finally {
       lockGuard.release();
+    }
+  };
+
+  const startExport = async () => {
+    if (!canExportBackup(ent.isPro)) return onUpgrade('backup');
+    if (!exportGuard.begin()) return;
+    try {
+      const { missingFiles } = await exportBackup(repos, {
+        exportedOn: todayYmd(),
+        appVersion: APP_VERSION,
+      });
+      if (missingFiles > 0) {
+        Alert.alert(
+          'Backup created',
+          `${missingFiles} ${missingFiles === 1 ? 'photo or attachment' : 'photos or attachments'} could not be found on this phone and ${missingFiles === 1 ? 'was' : 'were'} left out.`,
+        );
+      }
+    } catch {
+      Alert.alert('Could not create the backup', 'Please try again.');
+    } finally {
+      exportGuard.release();
+    }
+  };
+
+  const startImport = async () => {
+    if (!importGuard.begin()) return;
+    try {
+      // Everything is read and checked first; nothing on this phone changes until the user agrees.
+      const picked = await pickBackup();
+      if (picked.status === 'canceled') return;
+      const summary = formatSummary(summarizeBackup(picked.parsed.data));
+      const ok = await confirmReplace(
+        'Replace all data with this backup?',
+        `This backup has ${summary}.\n\nImporting replaces everything currently stored in this app on this phone. This cannot be undone.`,
+      );
+      if (!ok) return;
+      const done = applyBackup(repos, picked.parsed);
+      Alert.alert('Backup imported', `Restored ${formatSummary(done)}.`);
+    } catch (e) {
+      Alert.alert(
+        'Could not import the backup',
+        `${e instanceof BackupError ? e.message : 'The file could not be read.'} Nothing on this phone was changed.`,
+      );
+    } finally {
+      importGuard.release();
+    }
+  };
+
+  const startRestore = async () => {
+    if (!restoreGuard.begin()) return;
+    try {
+      const outcome = await ent.restore();
+      Alert.alert(
+        outcome === 'restored'
+          ? 'Purchase restored'
+          : outcome === 'none'
+            ? 'Nothing to restore'
+            : 'Could not restore purchases',
+        outcome === 'restored'
+          ? 'Your paid plan is active.'
+          : outcome === 'none'
+            ? 'No earlier purchase was found for this account.'
+            : 'Check your connection and try again.',
+      );
+    } finally {
+      restoreGuard.release();
     }
   };
 
@@ -270,9 +358,66 @@ export function SettingsScreen({
         <LinkRow label="Edit services" onPress={onEditServices} testID="edit-services" />
       </Section>
 
+      <Section title="Subscription">
+        <LinkRow testID="plan-status" label="Plan" detail={statusText(ent.info)} />
+        {ent.isPro ? (
+          <LinkRow
+            testID="manage-subscription"
+            label="Manage subscription"
+            onPress={() => openUrl(manageUrl(ent.info, Platform.OS))}
+          />
+        ) : (
+          <LinkRow testID="see-paid-plan" label="See paid plan" onPress={() => onUpgrade()} />
+        )}
+        <LinkRow
+          testID="restore-purchases"
+          label="Restore purchases"
+          onPress={
+            ent.mode === 'live' && !restoreGuard.saving ? () => void startRestore() : undefined
+          }
+        />
+        {ent.mode !== 'live' ? (
+          <View style={styles.fields}>
+            <Text testID="purchases-unavailable" style={[styles.hint, { color: c.textSecondary }]}>
+              {ent.mode === 'dev'
+                ? 'Development mode: no RevenueCat key is set, so real purchases are off.'
+                : 'Purchases are not available in this version of the app.'}
+            </Text>
+          </View>
+        ) : null}
+        {ent.mode === 'dev' && __DEV__ ? (
+          <SwitchRow
+            testID="dev-pro-switch"
+            label="Development only: paid plan"
+            hint="Pretends the paid plan is active. Not in release builds."
+            value={ent.isPro}
+            onValueChange={ent.setDevPro}
+          />
+        ) : null}
+      </Section>
+
+      <Section title="Backup">
+        <LinkRow
+          testID="export-backup"
+          label="Export backup file"
+          detail={ent.isPro ? undefined : 'Paid plan'}
+          onPress={exportGuard.saving ? undefined : () => void startExport()}
+        />
+        <LinkRow
+          testID="import-backup"
+          label="Import backup file"
+          onPress={importGuard.saving ? undefined : () => void startImport()}
+        />
+        <View style={styles.fields}>
+          <Text style={[styles.hint, { color: c.textSecondary }]}>
+            A backup is one file with your child&apos;s records and photos. It is not encrypted, so
+            keep it somewhere private. Importing replaces all data on this phone, and is always
+            free.
+          </Text>
+        </View>
+      </Section>
+
       <Section title="About">
-        {/* TODO(task 14): open the subscription / paywall screen. */}
-        <LinkRow label="Subscription" detail="Coming soon" />
         <LinkRow
           testID="privacy-link"
           label="Privacy policy"

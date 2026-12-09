@@ -2,7 +2,6 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { AppState } from 'react-native';
 
-import { canExportPdf } from '@/features/entitlements';
 import { exportReportPdf } from '@/features/exportReport';
 import { makeRepos } from '@/test/makeRepos';
 import { renderWithRepos, seed } from '@/test/render';
@@ -15,7 +14,6 @@ jest.mock('@/lib/useRefreshOnFocus', () => ({
     mockUseEffect(load, [load]);
   },
 }));
-jest.mock('@/features/entitlements', () => ({ canExportPdf: jest.fn(() => true) }));
 jest.mock('@/features/exportReport', () => ({ exportReportPdf: jest.fn() }));
 // The native picker cannot run in Jest: a pressable that sets a fixed date stands in for it.
 jest.mock('@/components/ui/DateField', () => ({
@@ -209,14 +207,15 @@ it('does not crash when building the report throws', async () => {
   expect(screen.getByTestId('export-pdf')).toBeDisabled();
 });
 
-it('disables export with a neutral hint when exporting is not allowed', async () => {
+it('sends free-plan users to the paywall instead of exporting', async () => {
   const repos = makeRepos();
   seed(repos);
-  jest.mocked(canExportPdf).mockReturnValueOnce(false).mockReturnValue(false);
-  await renderWithRepos(<ReportScreen />, repos);
-  expect(screen.getByTestId('export-pdf')).toBeDisabled();
-  expect(screen.getByText('PDF export is not available right now.')).toBeTruthy();
-  jest.mocked(canExportPdf).mockReturnValue(true);
+  const onUpgrade = jest.fn();
+  await renderWithRepos(<ReportScreen onUpgrade={onUpgrade} />, repos, { pro: false });
+  expect(screen.getByText(/PDF export is part of the paid plan/)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('export-pdf'));
+  expect(onUpgrade).toHaveBeenCalledTimes(1);
+  expect(exportReportPdf).not.toHaveBeenCalled();
 });
 
 it('shows provider and setting on the summary card', async () => {

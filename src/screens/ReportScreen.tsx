@@ -7,6 +7,7 @@ import { ChoiceChips } from '@/components/ui/ChoiceChips';
 import { DateField } from '@/components/ui/DateField';
 import { useRepos } from '@/db/RepoContext';
 import type { Child, Contact, Service, Session } from '@/db/schema';
+import { useEntitlements } from '@/features/entitlementsContext';
 import { canExportPdf } from '@/features/entitlements';
 import { exportReportPdf } from '@/features/exportReport';
 import { serviceDetailText } from '@/features/reportPdf';
@@ -46,8 +47,9 @@ function safeBuild(
   }
 }
 
-export function ReportScreen() {
+export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
   const repos = useRepos();
+  const { isPro } = useEntitlements();
   const { c, scheme } = useTheme();
   const [loaded, setLoaded] = useState<Loaded | null | undefined>(undefined);
   const [today, setToday] = useState(todayYmd());
@@ -88,10 +90,13 @@ export function ReportScreen() {
     () => (loaded ? safeBuild(loaded, choice, today, custom) : null),
     [loaded, choice, today, custom],
   );
-  const exportAllowed = canExportPdf();
+  const exportAllowed = canExportPdf(isPro);
 
   const onExport = async () => {
-    if (!loaded || !exportAllowed || !exportGuard.begin()) return;
+    if (!loaded) return;
+    // The paid plan is needed for PDFs; point to it instead of failing silently.
+    if (!exportAllowed) return onUpgrade?.();
+    if (!exportGuard.begin()) return;
     setExportError(null);
     setExportNote(null);
     try {
@@ -120,7 +125,7 @@ export function ReportScreen() {
     return <View style={[styles.flex, { backgroundColor: c.background }]} />;
 
   const hasContent = !!data && (data.rows.length > 0 || data.entries.length > 0);
-  const canExport = hasContent && exportAllowed && !exporting;
+  const canExport = hasContent && !exporting;
 
   return (
     <ScrollView
@@ -219,7 +224,7 @@ export function ReportScreen() {
           />
           {!exportAllowed ? (
             <Text style={[styles.foot, { color: c.textSecondary }]}>
-              PDF export is not available right now.
+              PDF export is part of the paid plan. Logging and the on-screen report stay free.
             </Text>
           ) : !hasContent ? (
             <Text style={[styles.foot, { color: c.textSecondary }]}>

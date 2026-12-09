@@ -2,6 +2,7 @@ import { deleteAllAttachments } from '@/lib/attachments';
 import { SETTING_KEYS, type Repositories } from '@/db/repositories';
 
 import { deleteChildWithFiles } from './deleteCascade';
+import { clearOldBackups } from './backupFiles';
 import { clearOldReports } from './exportReport';
 import { cancelAllNotifications } from './reminders';
 
@@ -14,7 +15,10 @@ export type DeleteAllDeps = {
 const defaultDeps: DeleteAllDeps = {
   cancelNotifications: cancelAllNotifications,
   deleteAttachments: deleteAllAttachments,
-  clearReports: clearOldReports,
+  clearReports: () => {
+    clearOldReports();
+    clearOldBackups();
+  },
 };
 
 /**

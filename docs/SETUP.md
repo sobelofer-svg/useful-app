@@ -31,7 +31,7 @@ Install new packages with `npx expo install <package>` so versions match SDK 58.
 
 The app has no server, so it needs no secrets. The only config is the RevenueCat public SDK keys. Public SDK keys are safe to ship in the app, but keep them out of git anyway.
 
-Planned names (confirm with the Builder when the paywall lands in task 14):
+Names (read in `src/config.ts`):
 
 | Name | Purpose |
 |---|---|
@@ -120,5 +120,7 @@ Notes:
 ## 5. Things to know
 
 - The database migrates on launch. After a schema change run `npm run db:generate`.
-- `src/features/entitlements.ts` is a stub: PDF export is open to everyone until the paywall is built.
+- Purchases: `react-native-purchases` needs no config plugin but does need a development build (`eas build --profile development`); Expo Go cannot make real purchases. With no key set, a development build runs in a labelled dev mode (Settings > Subscription has a dev-only switch for the paid plan) and a release build stays on the free plan.
+- RevenueCat setup the owner must do: entitlement `pro`; an offering marked current (or with identifier `default`) holding a Monthly package and an Annual package, each attached to a store subscription product (product IDs are the owner's choice, for example `iep_pro_monthly` and `iep_pro_yearly`, created in both App Store Connect and Play Console). Prices shown in the app come from the store, so nothing in code changes when prices do.
+- Backups are `.ieptracker` zip files (`backup.json` plus `attachments/`). Import is always free; export is a paid feature. The file is not encrypted.
 - CI runs lint, typecheck and tests on every pull request.
