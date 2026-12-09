@@ -1,0 +1,58 @@
+import { StyleSheet, Text, View } from 'react-native';
+
+import { formatMinutes } from '@/lib/dates';
+import { radii, spacing, typography } from '@/theme/tokens';
+import { useTheme } from '@/theme/useTheme';
+
+type Props = { title: string; a11yName: string; logged: number; promised: number };
+
+/** "X of Y min" row with a neutral bar. Never changes color when low; no deficit wording. */
+export function ProgressRow({ title, a11yName, logged, promised }: Props) {
+  const { c } = useTheme();
+  if (promised <= 0) {
+    return (
+      <View style={styles.row}>
+        <Text style={[styles.title, { color: c.text }]}>{title}</Text>
+        <Text style={[styles.value, { color: c.textSecondary }]}>
+          No minutes promised in this period
+        </Text>
+      </View>
+    );
+  }
+  const now = Math.round(logged);
+  const max = Math.round(promised);
+  const pct = Math.min(logged / promised, 1) * 100;
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={`${a11yName}, ${formatMinutes(logged)} of ${formatMinutes(promised)} minutes`}
+      accessibilityValue={{ min: 0, max, now: Math.min(now, max) }}
+      style={styles.row}
+    >
+      <View style={styles.head}>
+        <Text style={[styles.title, { color: c.text }]}>{title}</Text>
+        <Text style={[styles.value, { color: c.text }]}>
+          {formatMinutes(logged)} of {formatMinutes(promised)} min
+        </Text>
+      </View>
+      <View style={[styles.track, { backgroundColor: c.track }]}>
+        <View style={[styles.fill, { backgroundColor: c.primary, width: `${pct}%` }]} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { gap: spacing.xs },
+  head: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
+  title: { ...typography.subhead },
+  value: {
+    ...typography.subhead,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'right',
+    flexShrink: 1,
+  },
+  track: { height: 8, borderRadius: radii.pill, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: radii.pill },
+});
