@@ -1,8 +1,17 @@
 import { render, screen } from '@testing-library/react-native';
 
 import ReportScreen from '@/app/(tabs)/report';
+import { makeRepos } from '@/test/makeRepos';
+import { renderWithRepos, seed } from '@/test/render';
 
 import { NotLegalAdvice } from '../NotLegalAdvice';
+
+jest.mock('@/lib/useRefreshOnFocus', () => ({
+  useRefreshOnFocus: (load: () => void) => {
+    const { useEffect: mockUseEffect } = jest.requireActual('react');
+    mockUseEffect(load, [load]);
+  },
+}));
 
 it('renders the notice', async () => {
   await render(<NotLegalAdvice />);
@@ -10,6 +19,8 @@ it('renders the notice', async () => {
 });
 
 it('shows the notice on the Report screen', async () => {
-  await render(<ReportScreen />);
+  const repos = makeRepos();
+  seed(repos);
+  await renderWithRepos(<ReportScreen />, repos);
   expect(screen.getByText('Not legal advice')).toBeTruthy();
 });
