@@ -1,9 +1,14 @@
 import { Stack } from 'expo-router';
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import migrations from '../../drizzle/migrations';
 import { db } from '@/db/client';
+import { RepoProvider } from '@/db/RepoContext';
+import { createRepositories } from '@/db/repositories';
+
+const repos = createRepositories(db);
 
 export default function RootLayout() {
   const { success, error } = useMigrations(db, migrations);
@@ -24,9 +29,19 @@ export default function RootLayout() {
     );
   }
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(tabs)" />
-    </Stack>
+    <SafeAreaProvider>
+      <RepoProvider repos={repos}>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="child-setup" options={{ headerShown: true, title: 'Your child' }} />
+          <Stack.Screen name="services" options={{ headerShown: true, title: 'Services' }} />
+          <Stack.Screen name="service-edit" options={{ headerShown: true, title: 'Service' }} />
+          <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
+          <Stack.Screen name="log-session" options={{ presentation: 'modal' }} />
+        </Stack>
+      </RepoProvider>
+    </SafeAreaProvider>
   );
 }
 

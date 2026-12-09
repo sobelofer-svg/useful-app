@@ -39,7 +39,7 @@ export const SETTING_KEYS = [
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
-export function createRepositories(db: Db) {
+function buildRepositories(db: Db) {
   const child = {
     create(input: Omit<NewChild, 'id' | 'createdAt'>): Child {
       validateChildDates(input.iepStartDate, input.iepEndDate);
@@ -219,4 +219,14 @@ export function createRepositories(db: Db) {
   return { child, service, session, contact, setting };
 }
 
-export type Repositories = ReturnType<typeof createRepositories>;
+export type Repositories = ReturnType<typeof buildRepositories> & {
+  /** Runs `fn` atomically: all writes commit together, or none do if it throws. */
+  transaction<T>(fn: (repos: Repositories) => T): T;
+};
+
+export function createRepositories(db: Db): Repositories {
+  return {
+    ...buildRepositories(db),
+    transaction: (fn) => db.transaction((tx) => fn(createRepositories(tx as unknown as Db))),
+  };
+}
