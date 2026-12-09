@@ -113,14 +113,14 @@ function entryRow(e: ReportEntry, input: ReportHtmlInput): string {
   if (e.kind === 'session') {
     const minutes = e.status === 'missed' ? '' : `${formatMinutes(e.minutes)} min`;
     return `<tr>
-<td class="num">${escapeHtml(formatYmd(e.date))}</td>
+<td style="white-space:nowrap">${escapeHtml(formatYmd(e.date))}</td>
 <td>Session: ${text(e.serviceName)}</td>
 <td>${STATUS_LABEL[e.status]}${minutes ? `, ${minutes}` : ''}${note}${img}</td>
 </tr>`;
   }
   const person = e.person ? `, ${text(e.person)}` : '';
   return `<tr>
-<td class="num">${escapeHtml(formatYmd(e.date))}</td>
+<td style="white-space:nowrap">${escapeHtml(formatYmd(e.date))}</td>
 <td>Contact: ${escapeHtml(e.typeLabel)}${person}</td>
 <td>${note}${img}</td>
 </tr>`;

@@ -72,17 +72,17 @@ tfoot { display: table-footer-group; }
 <thead><tr><th>Date</th><th>Entry</th><th>Details</th></tr></thead>
 <tbody>
 <tr>
-<td class="num">Sep 8, 2026</td>
+<td style="white-space:nowrap">Sep 8, 2026</td>
 <td>Session: Speech &lt;script&gt;alert(1)&lt;/script&gt;</td>
 <td>Delivered, 30 min<div class="note">Worked on &quot;r&quot; sounds<br>Second line &lt;i&gt;x&lt;/i&gt;</div><img class="entry-photo" alt="Attached photo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="></td>
 </tr>
 <tr>
-<td class="num">Sep 15, 2026</td>
+<td style="white-space:nowrap">Sep 15, 2026</td>
 <td>Session: Occupational therapy</td>
 <td>Session not logged as delivered</td>
 </tr>
 <tr>
-<td class="num">Sep 20, 2026</td>
+<td style="white-space:nowrap">Sep 20, 2026</td>
 <td>Contact: Email, Ms. O&#39;Neil &amp; team</td>
 <td><div class="note">Asked when make-up sessions could be scheduled.</div><div class="muted">Photo attached (not shown)</div></td>
 </tr>
