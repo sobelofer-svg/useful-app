@@ -39,6 +39,7 @@ export default function RootLayout() {
           <Stack.Screen name="service-edit" options={{ headerShown: true, title: 'Service' }} />
           <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
           <Stack.Screen name="log-session" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="contact" options={{ presentation: 'modal' }} />
         </Stack>
       </RepoProvider>
     </SafeAreaProvider>

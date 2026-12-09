@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 import { todayYmd } from '@/lib/dates';
@@ -10,6 +10,17 @@ import { LogSessionScreen } from '../LogSessionScreen';
 const mockGuard = jest.fn((_dirty: boolean) => jest.fn());
 jest.mock('@/lib/useDiscardGuard', () => ({
   useDiscardGuard: (dirty: boolean) => mockGuard(dirty),
+}));
+
+jest.mock('@/lib/attachments', () => ({
+  ...jest.requireActual('@/lib/attachments'),
+  pickImage: jest.fn(),
+  saveAttachment: jest.fn(),
+  commitAttachment: (s: { path: string | null; pendingUri: string | null }) =>
+    s.pendingUri ? jest.requireMock('@/lib/attachments').saveAttachment(s.pendingUri) : s.path,
+  finalizeAttachment: jest.fn(),
+  deleteAttachment: jest.fn(),
+  resolveAttachmentUri: (p: string | null) => (p ? `file:///docs/${p}` : null),
 }));
 
 it('prefills Delivered with the service minutes and saves in one tap', async () => {
@@ -125,4 +136,29 @@ it('guards against discarding only when the form is dirty', async () => {
   expect(mockGuard).toHaveBeenLastCalledWith(false);
   await fireEvent.changeText(screen.getByTestId('note'), 'hello');
   expect(mockGuard).toHaveBeenLastCalledWith(true);
+});
+
+describe('photo attachment', () => {
+  it('stores a picked photo and deletes the file when the session is deleted', async () => {
+    const attachments = jest.requireMock('@/lib/attachments');
+    attachments.pickImage.mockResolvedValue({ status: 'picked', uri: 'file:///cache/p.jpg' });
+    attachments.saveAttachment.mockReturnValue('attachments/s.jpg');
+    const repos = makeRepos();
+    const { speech } = seed(repos);
+    await renderWithRepos(<LogSessionScreen serviceId={speech.id} onClose={jest.fn()} />, repos);
+
+    await fireEvent.press(screen.getByTestId('photo-library'));
+    await waitFor(() => expect(screen.getByTestId('photo-thumb')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('save'));
+    const saved = repos.session.list()[0];
+    expect(saved.photoPath).toBe('attachments/s.jpg');
+
+    await renderWithRepos(<LogSessionScreen sessionId={saved.id} onClose={jest.fn()} />, repos);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+      buttons?.find((b) => b.text === 'Delete')?.onPress?.();
+    });
+    await fireEvent.press(screen.getByTestId('delete'));
+    alert.mockRestore();
+    expect(attachments.deleteAttachment).toHaveBeenCalledWith('attachments/s.jpg');
+  });
 });
