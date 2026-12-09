@@ -68,3 +68,16 @@ it('still wipes when cancelling notifications fails', async () => {
   });
   expect(repos.child.list()).toEqual([]);
 });
+
+it('compacts the database after the wipe so deleted rows do not linger in free pages', async () => {
+  const repos = seedAll();
+  const compact = jest.spyOn(repos.maintenance, 'compact');
+  await deleteAllData(repos, {
+    cancelNotifications: jest.fn().mockResolvedValue(undefined),
+    deleteAttachments: jest.fn(),
+    clearReports: jest.fn(),
+  });
+  expect(compact).toHaveBeenCalledTimes(1);
+  // The real VACUUM runs against SQLite without error and outside the transaction.
+  expect(() => repos.maintenance.compact()).not.toThrow();
+});

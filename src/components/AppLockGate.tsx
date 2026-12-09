@@ -1,11 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { AppState, StyleSheet, Text, View, type AppStateStatus } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { useRepos } from '@/db/RepoContext';
 import {
   authenticate,
+  type AuthOutcome,
   disableAppLock,
   isAppLockEnabled,
   shouldLockOnReturn,
@@ -21,15 +31,18 @@ import { useTheme } from '@/theme/useTheme';
  */
 export function AppLockGate({ children }: { children: ReactNode }) {
   const repos = useRepos();
-  const { c } = useTheme();
   const [locked, setLocked] = useState(() => isAppLockEnabled(repos));
   const [covered, setCovered] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const leftAt = useRef<number | null>(null);
+  // On iOS the Face ID / passcode sheet makes the app 'inactive'. A slow passcode entry must not
+  // count as time away, or the app would lock again right after a successful unlock.
+  const authenticating = useRef(false);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
+      if (authenticating.current) return;
       if (next === 'active') {
         const left = leftAt.current;
         leftAt.current = null;
@@ -49,8 +62,16 @@ export function AppLockGate({ children }: { children: ReactNode }) {
     if (busy) return;
     setBusy(true);
     setMessage(null);
-    const outcome = await authenticate('Unlock IEP Tracker');
+    authenticating.current = true;
+    let outcome: AuthOutcome;
+    try {
+      outcome = await authenticate('Unlock IEP Tracker');
+    } finally {
+      authenticating.current = false;
+      leftAt.current = null;
+    }
     setBusy(false);
+    setCovered(false);
     if (outcome === 'success') {
       setLocked(false);
     } else if (outcome === 'unavailable') {
@@ -64,6 +85,42 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   }, [busy, repos]);
 
   const hidden = locked || covered;
+  const lock = useMemo<LockState>(
+    () => ({ hidden, locked, busy, message, unlock }),
+    [hidden, locked, busy, message, unlock],
+  );
+  return (
+    <AppLockContext.Provider value={lock}>
+      <LockLayer testID="app-lock-overlay" unlockTestID="unlock">
+        {children}
+      </LockLayer>
+    </AppLockContext.Provider>
+  );
+}
+
+type LockState = {
+  hidden: boolean;
+  locked: boolean;
+  busy: boolean;
+  message: string | null;
+  unlock: () => Promise<void>;
+};
+
+const AppLockContext = createContext<LockState | null>(null);
+
+/** Content plus, while hidden, the lock panel (or a blank cover) above it. */
+function LockLayer({
+  testID,
+  unlockTestID,
+  children,
+}: {
+  testID: string;
+  unlockTestID: string;
+  children: ReactNode;
+}) {
+  const lock = useContext(AppLockContext);
+  const { c } = useTheme();
+  const hidden = !!lock?.hidden;
   return (
     <View style={styles.flex}>
       <View
@@ -74,25 +131,25 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
-      {hidden ? (
-        <View testID="app-lock-overlay" style={[styles.overlay, { backgroundColor: c.background }]}>
-          {locked ? (
+      {lock && hidden ? (
+        <View testID={testID} style={[styles.overlay, { backgroundColor: c.background }]}>
+          {lock.locked ? (
             <>
               <Ionicons name="lock-closed-outline" size={48} color={c.primary} />
               <Text style={[styles.title, { color: c.text }]}>IEP Tracker is locked</Text>
-              {message ? (
+              {lock.message ? (
                 <Text
                   accessibilityLiveRegion="polite"
                   style={[styles.msg, { color: c.textSecondary }]}
                 >
-                  {message}
+                  {lock.message}
                 </Text>
               ) : null}
               <Button
-                testID="unlock"
+                testID={unlockTestID}
                 label="Unlock"
-                onPress={() => void unlock()}
-                loading={busy}
+                onPress={() => void lock.unlock()}
+                loading={lock.busy}
                 style={styles.button}
               />
             </>
@@ -100,6 +157,19 @@ export function AppLockGate({ children }: { children: ReactNode }) {
         </View>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * Wrap the content of every `presentation: 'modal'` route with this. On iOS a native modal is
+ * presented above the root view, so the AppLockGate overlay would sit underneath it and leave the
+ * sheet's content visible and usable while the app is locked.
+ */
+export function ModalLockCover({ children }: { children: ReactNode }) {
+  return (
+    <LockLayer testID="modal-lock-overlay" unlockTestID="modal-unlock">
+      {children}
+    </LockLayer>
   );
 }
 

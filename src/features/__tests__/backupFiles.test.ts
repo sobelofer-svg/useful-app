@@ -237,6 +237,21 @@ describe('applyBackup', () => {
     expect(new Directory(Paths.document, 'attachments-import').exists).toBe(false);
   });
 
+  it('recovers files left in the old folder by an import that stopped mid-swap', () => {
+    // Earlier run: live folder already renamed aside, staging not yet moved in, then the app died.
+    const old = new Directory(Paths.document, 'attachments-old');
+    old.create({ idempotent: true, intermediates: true });
+    const f = new File(old, 'a.jpg');
+    f.create();
+    f.writeSync(bytes(1));
+    const repos = seed();
+    const bad = importable();
+    bad.data.services.push({ ...bad.data.services[0] });
+    expect(() => applyBackup(repos, bad)).toThrow();
+    expect(liveNames()).toEqual(['a.jpg']);
+    expect(old.exists).toBe(false);
+  });
+
   it('writes nothing when staging files fails', () => {
     const repos = seed();
     const store: AttachmentStore = {
@@ -285,5 +300,30 @@ describe('pickBackup', () => {
     const f = pickFile(bytes(1, 2, 3));
     await expect(pickBackup()).rejects.toBeInstanceOf(BackupError);
     expect(f.exists).toBe(false);
+  });
+});
+
+describe('clearTempFiles (delete all data)', () => {
+  it('removes leftover import folders and Expo module temp folders, keeping other cache files', () => {
+    const { clearTempFiles } =
+      jest.requireActual<typeof import('../deleteAllData')>('../deleteAllData');
+    const dirs = [
+      new Directory(Paths.document, 'attachments-import'),
+      new Directory(Paths.document, 'attachments-old'),
+      new Directory(Paths.cache, 'ImagePicker'),
+      new Directory(Paths.cache, 'DocumentPicker'),
+      new Directory(Paths.cache, 'ImageManipulator'),
+      new Directory(Paths.cache, 'Print'),
+    ];
+    for (const d of dirs) {
+      d.create({ idempotent: true, intermediates: true });
+      new File(d, 'x.jpg').create();
+    }
+    const other = new File(Paths.cache, 'keep.txt');
+    other.create();
+    clearTempFiles();
+    for (const d of dirs) expect(d.exists).toBe(false);
+    expect(other.exists).toBe(true);
+    other.delete();
   });
 });

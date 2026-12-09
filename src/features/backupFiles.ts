@@ -155,6 +155,9 @@ export function createAttachmentStore(): AttachmentStore {
   return {
     stage(files) {
       remove(staging());
+      // An earlier import that stopped between the two renames in `swap` leaves the only copy of
+      // the files in the old folder. Put it back instead of deleting it.
+      if (!live().exists && old().exists) old().rename(LIVE_DIR);
       remove(old());
       const dir = staging();
       dir.create({ idempotent: true, intermediates: true });

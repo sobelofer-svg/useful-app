@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
+import { ModalLockCover } from '@/components/AppLockGate';
 import { LogSessionScreen } from '@/screens/LogSessionScreen';
 
 export default function LogSessionRoute() {
@@ -9,10 +10,12 @@ export default function LogSessionRoute() {
     sessionId?: string;
   }>();
   return (
-    <LogSessionScreen
-      serviceId={serviceId ? Number(serviceId) : undefined}
-      sessionId={sessionId ? Number(sessionId) : undefined}
-      onClose={() => router.back()}
-    />
+    <ModalLockCover>
+      <LogSessionScreen
+        serviceId={serviceId ? Number(serviceId) : undefined}
+        sessionId={sessionId ? Number(sessionId) : undefined}
+        onClose={() => router.back()}
+      />
+    </ModalLockCover>
   );
 }

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm';
 
 import type { Db } from './types';
 import {
@@ -251,7 +251,18 @@ function buildRepositories(db: Db) {
     },
   };
 
-  return { child, service, session, contact, setting, backup };
+  const maintenance = {
+    /**
+     * Rewrites the database file so deleted rows do not linger in free pages or the WAL file.
+     * Must not be called inside `repos.transaction` (SQLite cannot VACUUM in a transaction).
+     */
+    compact(): void {
+      db.run(sql`VACUUM`);
+      db.all(sql`PRAGMA wal_checkpoint(TRUNCATE)`);
+    },
+  };
+
+  return { child, service, session, contact, setting, backup, maintenance };
 }
 
 export type Repositories = ReturnType<typeof buildRepositories> & {
