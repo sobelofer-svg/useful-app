@@ -8,7 +8,7 @@
 Files: `landing/` (index.html, thanks.html). Hosted free on Netlify; signups are collected by Netlify Forms (free, unlimited submissions on the free plan since April 2026). No analytics.
 
 Morgan's steps (about 10 minutes):
-1. Pick a contact address for deletion requests (a new Gmail like `iepminutes.app@gmail.com` keeps your personal email private) and replace `CONTACT_EMAIL` in `landing/index.html` (or tell Claude the address).
+1. Contact address for deletion requests: iepminutes@gmail.com (set in the page).
 2. Sign up at netlify.com with GitHub (free plan).
 3. Add new site → Import from GitHub → `useful-app`, base directory `landing`, publish directory `landing`, no build command.
 4. Site settings → rename site (e.g. `iep-minutes.netlify.app`). Enable form detection if Netlify asks.
