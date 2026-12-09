@@ -1,4 +1,5 @@
 import type { Service, Session } from '@/db/schema';
+import { attachmentFromPath, type AttachmentState } from '@/lib/attachments';
 import type { FieldErrors } from '@/lib/formErrors';
 import type { SessionStatus } from '@/lib/minutes';
 
@@ -16,6 +17,7 @@ export type SessionFormValues = {
   minutes: string;
   date: string;
   note: string;
+  photo: AttachmentState;
 };
 
 /** Fast-path defaults: Delivered, minutes from the service, today. */
@@ -26,6 +28,7 @@ export function newSessionForm(service: Service, today: string): SessionFormValu
     minutes: String(service.minutesRequired),
     date: today,
     note: '',
+    photo: attachmentFromPath(null),
   };
 }
 
@@ -36,6 +39,7 @@ export function sessionToForm(s: Session): SessionFormValues {
     minutes: String(s.minutes),
     date: s.date,
     note: s.note ?? '',
+    photo: attachmentFromPath(s.photoPath),
   };
 }
 

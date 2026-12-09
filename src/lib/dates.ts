@@ -39,3 +39,25 @@ export function defaultIepEnd(start: string): string {
 export function formatMinutes(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/** "December 2026" for a `YYYY-MM-DD` date (or `YYYY-MM`). */
+export function formatMonthYear(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})/.exec(ymd);
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return ymd;
+  return `${MONTH_NAMES[Number(m[2]) - 1]} ${m[1]}`;
+}

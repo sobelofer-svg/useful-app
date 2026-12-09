@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text } from 'react-native';
 
+import { AttachmentField } from '@/components/ui/AttachmentField';
 import { Button } from '@/components/ui/Button';
 import { ChoiceChips } from '@/components/ui/ChoiceChips';
 import { DateField } from '@/components/ui/DateField';
 import { FormScreen } from '@/components/ui/Screen';
+import { SheetHeader } from '@/components/ui/SheetHeader';
 import { FieldError, TextField } from '@/components/ui/TextField';
 import { useRepos } from '@/db/RepoContext';
 import {
@@ -17,10 +19,12 @@ import {
   validateSessionForm,
   type SessionFormValues,
 } from '@/features/sessionForm';
+import { commitAttachment, deleteAttachment, finalizeAttachment } from '@/lib/attachments';
 import { todayYmd } from '@/lib/dates';
+import { useSaveGuard } from '@/lib/useSaveGuard';
 import { useDiscardGuard } from '@/lib/useDiscardGuard';
 import { GENERAL_ERROR, toFieldErrors, type FieldErrors } from '@/lib/formErrors';
-import { spacing, typography } from '@/theme/tokens';
+import { typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 const RENDERED_FIELDS = ['minutes', 'date', 'status'];
@@ -53,6 +57,7 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
 
   const [values, setValues] = useState<SessionFormValues | null>(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const guard = useSaveGuard();
   const allowClose = useDiscardGuard(
     values !== null && initial !== null && isSessionFormDirty(values, initial),
   );
@@ -92,13 +97,20 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
   const save = () => {
     const found = validateSessionForm(values);
     if (Object.keys(found).length > 0) return setErrors(found);
+    if (!guard.begin()) return;
+    const previous = existing?.photoPath ?? null;
+    let photoPath: string | null = null;
     try {
-      const input = sessionFormToInput(values);
+      photoPath = commitAttachment(values.photo);
+      const input = { ...sessionFormToInput(values), photoPath };
       if (existing) repos.session.update(existing.id, input);
-      else repos.session.create({ ...input, photoPath: null });
+      else repos.session.create(input);
     } catch (e) {
+      if (photoPath !== values.photo.path) deleteAttachment(photoPath);
+      guard.release();
       return setErrors(toFieldErrors(e, RENDERED_FIELDS));
     }
+    finalizeAttachment(previous, photoPath);
     close();
   };
 
@@ -110,7 +122,14 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          repos.session.delete(existing.id);
+          try {
+            repos.session.delete(existing.id);
+          } catch {
+            return setErrors({
+              [GENERAL_ERROR]: 'Could not delete this session. Please try again.',
+            });
+          }
+          deleteAttachment(existing.photoPath);
           close();
         },
       },
@@ -124,29 +143,14 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
       raised
       footer={
         <>
-          <Button label="Save" onPress={save} testID="save" />
+          <Button label="Save" onPress={save} disabled={guard.saving} testID="save" />
           {existing ? (
             <Button label="Delete session" variant="destructive" onPress={remove} testID="delete" />
           ) : null}
         </>
       }
     >
-      <View style={[styles.grabber, { backgroundColor: c.border }]} />
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cancel"
-          onPress={onClose}
-          hitSlop={8}
-          style={styles.cancel}
-        >
-          <Text style={[styles.cancelText, { color: c.primary }]}>Cancel</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
-          {existing ? 'Edit session' : 'Log session'}
-        </Text>
-        <View style={styles.cancel} />
-      </View>
+      <SheetHeader title={existing ? 'Edit session' : 'Log session'} onCancel={onClose} />
 
       {serviceOptions.length > 1 ? (
         <ChoiceChips
@@ -205,6 +209,15 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
         maxLength={1000}
         testID="note"
       />
+      <AttachmentField
+        label="Photo (optional)"
+        value={values.photo}
+        onChange={(update) => {
+          setValues((v) => (v ? { ...v, photo: update(v.photo) } : v));
+          setErrors({});
+        }}
+        testID="photo"
+      />
       {errors.status ? <FieldError message={errors.status} /> : null}
       {errors[GENERAL_ERROR] ? <FieldError message={errors[GENERAL_ERROR]} /> : null}
     </FormScreen>
@@ -212,10 +225,6 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
 }
 
 const styles = StyleSheet.create({
-  grabber: { width: 36, height: 5, borderRadius: 3, alignSelf: 'center', marginTop: -spacing.sm },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cancel: { minWidth: 72, minHeight: 44, justifyContent: 'center' },
-  cancelText: { ...typography.body },
   title: { ...typography.headline, textAlign: 'center' },
   body: { ...typography.body },
   serviceName: { ...typography.title2 },

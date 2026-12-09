@@ -31,7 +31,15 @@
           "imageWidth": 76
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo or screenshot to attach to a session or school contact. It is copied into this app and stays on your phone.",
+          "cameraPermission": "Take a photo to attach to a session or school contact. It stays on your phone.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

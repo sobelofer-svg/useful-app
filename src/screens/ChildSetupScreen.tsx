@@ -8,6 +8,7 @@ import { useRepos } from '@/db/RepoContext';
 import { saveChild, validateChildForm, type ChildFormValues } from '@/features/childForm';
 import { defaultIepEnd, todayYmd } from '@/lib/dates';
 import { GENERAL_ERROR, toFieldErrors, type FieldErrors } from '@/lib/formErrors';
+import { useSaveGuard } from '@/lib/useSaveGuard';
 
 export function ChildSetupScreen({ onDone }: { onDone: () => void }) {
   const repos = useRepos();
@@ -24,6 +25,7 @@ export function ChildSetupScreen({ onDone }: { onDone: () => void }) {
     return { name: '', iepStartDate: today, iepEndDate: defaultIepEnd(today) };
   });
   const [errors, setErrors] = useState<FieldErrors>({});
+  const guard = useSaveGuard();
   // On first setup the end date follows the start date until the user picks one themselves.
   const [endEdited, setEndEdited] = useState(false);
 
@@ -35,16 +37,27 @@ export function ChildSetupScreen({ onDone }: { onDone: () => void }) {
   const save = () => {
     const found = validateChildForm(values);
     if (Object.keys(found).length > 0) return setErrors(found);
+    if (!guard.begin()) return;
     try {
       saveChild(repos, existing, values);
     } catch (e) {
+      guard.release();
       return setErrors(toFieldErrors(e, ['name', 'iepStartDate', 'iepEndDate']));
     }
     onDone();
   };
 
   return (
-    <FormScreen footer={<Button label={existing ? 'Save' : 'Next'} onPress={save} testID="save" />}>
+    <FormScreen
+      footer={
+        <Button
+          label={existing ? 'Save' : 'Next'}
+          onPress={save}
+          disabled={guard.saving}
+          testID="save"
+        />
+      }
+    >
       <TextField
         label="First name or nickname"
         value={values.name}

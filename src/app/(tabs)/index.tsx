@@ -10,7 +10,11 @@ export default function HomeRoute() {
         router.push({ pathname: '/log-session', params: { serviceId: String(serviceId) } })
       }
       onOpenService={(serviceId) =>
-        router.push({ pathname: '/timeline', params: { serviceId: String(serviceId) } })
+        // `at` makes each tap a new request, so tapping the same card again re-applies the filter.
+        router.push({
+          pathname: '/timeline',
+          params: { serviceId: String(serviceId), at: String(Date.now()) },
+        })
       }
       onAddService={() => router.push('/service-edit')}
     />
