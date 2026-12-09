@@ -26,6 +26,8 @@ tr { break-inside: avoid; page-break-inside: avoid; }
 .facts td.muted { white-space: nowrap; }
 .entry-photo { display: block; max-width: 140px; max-height: 140px; margin-top: 4pt; border: 1px solid #D9DEE5; }
 .note { margin-top: 3pt; }
+.closing { margin-top: 14pt; }
+.small { font-size: 9pt; }
 table.frame { width: 100%; table-layout: fixed; border-collapse: collapse; }
 table.frame > tbody > tr, table.frame > tfoot > tr { break-inside: auto; page-break-inside: auto; }
 table.frame > tbody > tr > td, table.frame > tfoot > tr > td { padding: 0; border: 0; }
@@ -45,7 +47,8 @@ tfoot { display: table-footer-group; }
 <tr><td class="muted">Report range</td><td>Sep 1, 2026 to Dec 9, 2026</td></tr>
 <tr><td class="muted">Generated on</td><td>Dec 9, 2026</td></tr>
 </table>
-<p class="muted" style="margin-top:8pt">This app records minutes promised and minutes logged. It does not interpret your IEP or tell you what to do. Minutes are entered by a parent.</p>
+<p style="margin-top:8pt"><strong>Not legal advice.</strong></p>
+<p class="muted">This app records minutes promised and minutes logged. It does not interpret your IEP or tell you what to do. Minutes are entered by a parent.</p>
 <p class="muted">2 entries could not be read and were left out.</p>
 
 <h2>Minutes promised and logged</h2>
@@ -54,7 +57,7 @@ tfoot { display: table-footer-group; }
 <thead><tr><th>Service</th><th class="num">Minutes promised</th><th class="num">Logged as delivered (sessions)</th><th class="num">Logged as partial (sessions)</th><th class="num">Sessions not logged as delivered</th></tr></thead>
 <tbody>
 <tr>
-<td>Speech &lt;script&gt;alert(1)&lt;/script&gt;</td>
+<td>Speech &lt;script&gt;alert(1)&lt;/script&gt;<div class="small muted">Ms. &lt;i&gt;Lee&lt;/i&gt;, Pull-out</div></td>
 <td class="num">1,081 min</td>
 <td class="num">690 min (23)</td>
 <td class="num">45 min (3)</td>
@@ -92,6 +95,7 @@ tfoot { display: table-footer-group; }
 </tr>
 </tbody>
 </table>
+<p class="muted closing">Not legal advice. Generated on Dec 9, 2026.</p>
 </td></tr></tbody>
 <tfoot><tr><td><div class="footer-spacer"></div></td></tr></tfoot>
 </table>

@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { NotLegalAdvice } from '@/components/NotLegalAdvice';
 import { Button } from '@/components/ui/Button';
@@ -9,6 +9,7 @@ import { useRepos } from '@/db/RepoContext';
 import type { Child, Contact, Service, Session } from '@/db/schema';
 import { canExportPdf } from '@/features/entitlements';
 import { exportReportPdf } from '@/features/exportReport';
+import { serviceDetailText } from '@/features/reportPdf';
 import {
   IEP_NOT_STARTED_MESSAGE,
   RANGE_OPTIONS,
@@ -16,15 +17,34 @@ import {
   invalidNote,
   resolveRange,
   type RangeChoice,
+  type ReportData,
   type ReportRow,
 } from '@/features/reportData';
 import { formatMinutes, formatYmd, todayYmd } from '@/lib/dates';
-import { thisMonthRange } from '@/lib/minutes';
+import { thisMonthRange, type DateRange } from '@/lib/minutes';
+import { useSaveGuard } from '@/lib/useSaveGuard';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { elevation, radii, spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 type Loaded = { child: Child; services: Service[]; sessions: Session[]; contacts: Contact[] };
+
+/** Never throws: a damaged record must not crash the screen. Returns null when the range is not usable. */
+function safeBuild(
+  loaded: Loaded,
+  choice: RangeChoice,
+  today: string,
+  custom: DateRange,
+): ReportData | null {
+  try {
+    const resolution = resolveRange(choice, loaded.child, today, custom);
+    return resolution.status === 'ok'
+      ? buildReportData({ ...loaded, range: resolution.range })
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 export function ReportScreen() {
   const repos = useRepos();
@@ -34,7 +54,8 @@ export function ReportScreen() {
   const [choice, setChoice] = useState<RangeChoice>('this_month');
   const [custom, setCustom] = useState(() => thisMonthRange(todayYmd()));
   const [includePhotos, setIncludePhotos] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const exportGuard = useSaveGuard();
+  const exporting = exportGuard.saving;
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
 
@@ -51,28 +72,37 @@ export function ReportScreen() {
   }, [repos]);
   useRefreshOnFocus(load);
 
+  // The app can stay open across midnight: preset ranges follow the current date.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setToday(todayYmd());
+    });
+    return () => sub.remove();
+  }, []);
+
   const resolution = useMemo(
     () => (loaded ? resolveRange(choice, loaded.child, today, custom) : null),
     [loaded, choice, today, custom],
   );
   const data = useMemo(
-    () =>
-      loaded && resolution?.status === 'ok'
-        ? buildReportData({ ...loaded, range: resolution.range })
-        : null,
-    [loaded, resolution],
+    () => (loaded ? safeBuild(loaded, choice, today, custom) : null),
+    [loaded, choice, today, custom],
   );
+  const exportAllowed = canExportPdf();
 
   const onExport = async () => {
-    if (!data || exporting || !canExportPdf()) return;
-    setExporting(true);
+    if (!loaded || !exportAllowed || !exportGuard.begin()) return;
     setExportError(null);
     setExportNote(null);
     try {
-      const { photosOmitted } = await exportReportPdf(data, {
+      // Read the clock now: `today` is only refreshed on focus/foreground and can be a day old.
+      const now = todayYmd();
+      setToday(now);
+      const fresh = safeBuild(loaded, choice, now, custom);
+      if (!fresh) throw new Error('Report could not be built');
+      const { photosOmitted } = await exportReportPdf(fresh, {
         includePhotos,
-        // Read the clock now: `today` is only refreshed on focus and can be a day old.
-        generatedOn: todayYmd(),
+        generatedOn: now,
       });
       if (photosOmitted > 0) {
         setExportNote(
@@ -82,15 +112,15 @@ export function ReportScreen() {
     } catch {
       setExportError('The PDF could not be created or shared. Please try again.');
     } finally {
-      setExporting(false);
+      exportGuard.release();
     }
   };
 
   if (loaded === undefined)
     return <View style={[styles.flex, { backgroundColor: c.background }]} />;
 
-  const hasRows = !!data && data.rows.length > 0;
-  const canExport = hasRows && !exporting;
+  const hasContent = !!data && (data.rows.length > 0 || data.entries.length > 0);
+  const canExport = hasContent && exportAllowed && !exporting;
 
   return (
     <ScrollView
@@ -149,7 +179,9 @@ export function ReportScreen() {
               ) : null}
               {data.rows.length === 0 ? (
                 <Text style={[styles.body, { color: c.textSecondary }]}>
-                  No services are set up yet.
+                  {data.hasServices
+                    ? 'No services have entries in this range.'
+                    : 'No services are set up yet.'}
                 </Text>
               ) : (
                 data.rows.map((row) => (
@@ -185,9 +217,13 @@ export function ReportScreen() {
             loading={exporting}
             testID="export-pdf"
           />
-          {!hasRows ? (
+          {!exportAllowed ? (
             <Text style={[styles.foot, { color: c.textSecondary }]}>
-              Choose a valid date range with at least one service to export.
+              PDF export is not available right now.
+            </Text>
+          ) : !hasContent ? (
+            <Text style={[styles.foot, { color: c.textSecondary }]}>
+              Choose a valid date range with at least one service or contact entry to export.
             </Text>
           ) : null}
         </>
@@ -198,6 +234,7 @@ export function ReportScreen() {
 
 function ServiceSummaryCard({ row, dark }: { row: ReportRow; dark: boolean }) {
   const { c } = useTheme();
+  const detail = serviceDetailText(row);
   const lines: { label: string; value: string }[] = [
     { label: 'Minutes promised', value: `${formatMinutes(row.promisedMinutes)} min` },
     {
@@ -222,6 +259,7 @@ function ServiceSummaryCard({ row, dark }: { row: ReportRow; dark: boolean }) {
       <Text accessibilityRole="header" style={[styles.cardTitle, { color: c.text }]}>
         {row.serviceName}
       </Text>
+      {detail ? <Text style={[styles.detail, { color: c.textSecondary }]}>{detail}</Text> : null}
       {lines.map((l) => (
         <View
           key={l.label}
@@ -246,6 +284,7 @@ const styles = StyleSheet.create({
   foot: { ...typography.footnote },
   card: { borderWidth: 1, borderRadius: radii.lg, padding: spacing.lg, gap: spacing.sm },
   cardTitle: { ...typography.headline },
+  detail: { ...typography.footnote },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
   lineLabel: { ...typography.subhead, flexShrink: 1 },
   lineValue: { ...typography.subhead, fontVariant: ['tabular-nums'] },

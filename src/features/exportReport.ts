@@ -13,7 +13,7 @@ export const reportFileName = (generatedOn: string) => `IEP-report-${generatedOn
 const PAGE = { width: 612, height: 792 };
 
 /** Removes earlier exports from the cache; the files hold child data and are not needed again. */
-function clearOldReports() {
+export function clearOldReports() {
   try {
     const dir = new Directory(Paths.cache);
     for (const item of dir.list()) {
@@ -76,10 +76,21 @@ export async function exportReportPdf(
     throw error;
   }
 
-  await Sharing.shareAsync(target.uri, {
-    mimeType: 'application/pdf',
-    UTI: 'com.adobe.pdf',
-    dialogTitle: 'IEP services report',
-  });
+  try {
+    await Sharing.shareAsync(target.uri, {
+      mimeType: 'application/pdf',
+      UTI: 'com.adobe.pdf',
+      dialogTitle: 'IEP services report',
+    });
+  } catch (error) {
+    // Sharing failed: do not leave the report behind. After a successful share the file is
+    // kept (Android receivers may read it later) and removed by the next export or app start.
+    try {
+      if (target.exists) target.delete();
+    } catch {
+      // Best effort.
+    }
+    throw error;
+  }
   return { photosOmitted: loaded.omitted };
 }

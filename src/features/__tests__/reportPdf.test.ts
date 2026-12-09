@@ -11,10 +11,13 @@ const data: ReportData = {
   iepStartDate: '2026-09-01',
   iepEndDate: '2027-08-31',
   range: { start: '2026-09-01', end: '2026-12-09' },
+  hasServices: true,
   rows: [
     {
       serviceId: 1,
       serviceName: 'Speech <script>alert(1)</script>',
+      provider: 'Ms. <i>Lee</i>',
+      setting: 'Pull-out',
       promisedMinutes: 1080.5,
       deliveredMinutes: 690,
       deliveredCount: 23,
@@ -25,6 +28,8 @@ const data: ReportData = {
     {
       serviceId: 2,
       serviceName: 'Occupational therapy',
+      provider: null,
+      setting: null,
       promisedMinutes: 480,
       deliveredMinutes: 300,
       deliveredCount: 10,
@@ -150,12 +155,33 @@ describe('buildReportHtml', () => {
 
   it('handles empty services and entries', () => {
     const out = buildReportHtml({
-      data: { ...data, rows: [], entries: [], invalidCount: 0 },
+      data: { ...data, rows: [], hasServices: false, entries: [], invalidCount: 0 },
       generatedOn: '2026-12-09',
     });
     expect(out).toContain('No services are set up.');
     expect(out).toContain('No sessions or contacts were logged in this date range.');
     expect(out).toContain('Not legal advice');
+  });
+
+  it('shows provider and setting under the service name, escaped, only when set', () => {
+    const out = html();
+    expect(out).toContain('<div class="small muted">Ms. &lt;i&gt;Lee&lt;/i&gt;, Pull-out</div>');
+    expect(out.match(/class="small muted"/g)).toHaveLength(1);
+  });
+
+  it('says no services have entries when only archived services are out of range', () => {
+    const out = buildReportHtml({
+      data: { ...data, rows: [], hasServices: true },
+      generatedOn: '2026-12-09',
+    });
+    expect(out).toContain('No services have entries in this range.');
+  });
+
+  it('puts Not legal advice in the cover and at the end, besides the fixed footer', () => {
+    const out = html();
+    expect(out).toContain('<p style="margin-top:8pt"><strong>Not legal advice.</strong></p>');
+    expect(out).toContain(`<p class="muted closing">${footerText('2026-12-09')}</p>`);
+    expect(out.indexOf('closing">')).toBeGreaterThan(out.indexOf('Dated sessions and contacts'));
   });
 
   it('matches the stored structure', () => {

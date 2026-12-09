@@ -2,7 +2,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
-import { exportReportPdf } from '../exportReport';
+import { clearOldReports, exportReportPdf } from '../exportReport';
 import type { ReportData } from '../reportData';
 
 const mockFs: { files: Set<string>; failMove: boolean } = { files: new Set(), failMove: false };
@@ -53,6 +53,7 @@ const data: ReportData = {
   iepEndDate: '2027-08-31',
   range: { start: '2026-12-01', end: '2026-12-31' },
   rows: [],
+  hasServices: false,
   entries: [],
   invalidCount: 0,
 };
@@ -108,4 +109,20 @@ it('uses an @page margin only on Android', async () => {
   } finally {
     Object.defineProperty(Platform, 'OS', { get: () => original, configurable: true });
   }
+});
+
+it('deletes the report when the share sheet fails', async () => {
+  jest.mocked(Sharing.shareAsync).mockRejectedValue(new Error('share failed'));
+  await expect(exportReportPdf(data, opts)).rejects.toThrow('share failed');
+  expect(mockFs.files.has('cache/IEP-report-2026-12-09.pdf')).toBe(false);
+});
+
+it('keeps the report after a successful share', async () => {
+  await exportReportPdf(data, opts);
+  expect(mockFs.files.has('cache/IEP-report-2026-12-09.pdf')).toBe(true);
+});
+
+it('clears old reports on app start', () => {
+  clearOldReports();
+  expect([...mockFs.files]).toEqual(['cache/other.txt']);
 });

@@ -7,8 +7,12 @@ import migrations from '../../drizzle/migrations';
 import { db } from '@/db/client';
 import { RepoProvider } from '@/db/RepoContext';
 import { createRepositories } from '@/db/repositories';
+import { clearOldReports } from '@/features/exportReport';
 
 const repos = createRepositories(db);
+
+// Reports hold child data; remove any left in the cache by an earlier session.
+clearOldReports();
 
 export default function RootLayout() {
   const { success, error } = useMigrations(db, migrations);

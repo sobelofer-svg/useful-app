@@ -62,6 +62,8 @@ export function resolveRange(
 export type ReportRow = {
   serviceId: number;
   serviceName: string;
+  provider: string | null;
+  setting: string | null;
   promisedMinutes: number;
   deliveredMinutes: number;
   deliveredCount: number;
@@ -97,6 +99,8 @@ export type ReportData = {
   iepEndDate: string;
   range: DateRange;
   rows: ReportRow[];
+  /** True when the child has any service at all, archived or not (picks the empty-state wording). */
+  hasServices: boolean;
   /** Sessions and contacts inside the range, oldest first. */
   entries: ReportEntry[];
   /** Records skipped because a date, status or minutes value was malformed. */
@@ -122,10 +126,19 @@ export function buildReportData(input: {
   const { child, services, sessions, contacts, range } = input;
   const iep = { iepStartDate: child.iepStartDate, iepEndDate: child.iepEndDate };
 
-  const summaries = summarizeServices(services, sessions, range, iep);
+  // A service with an unreadable start or end date cannot be prorated: leave it out and count it.
+  let invalidCount = 0;
+  const readableServices = services.filter((s) => {
+    const ok = isValidYmd(s.startDate) && (!s.endDate || isValidYmd(s.endDate));
+    if (!ok) invalidCount += 1;
+    return ok;
+  });
+  const summaries = summarizeServices(readableServices, sessions, range, iep);
   const rows: ReportRow[] = summaries.map((s) => ({
     serviceId: s.service.id,
     serviceName: s.service.name,
+    provider: s.service.provider?.trim() || null,
+    setting: s.service.setting?.trim() || null,
     promisedMinutes: s.promisedMinutes,
     deliveredMinutes: s.deliveredMinutes,
     deliveredCount: s.deliveredCount,
@@ -135,7 +148,6 @@ export function buildReportData(input: {
   }));
   // Malformed rows of every known service count, including archived services left out of `rows`.
   const serviceIds = new Set(services.map((s) => s.id));
-  let invalidCount = 0;
 
   const names = new Map(services.map((s) => [s.id, s.name]));
   const entries: ReportEntry[] = [];
@@ -198,6 +210,7 @@ export function buildReportData(input: {
     iepEndDate: child.iepEndDate,
     range,
     rows,
+    hasServices: services.length > 0,
     entries,
     invalidCount,
   };

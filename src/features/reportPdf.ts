@@ -7,8 +7,15 @@ import { invalidNote, type ReportData, type ReportEntry } from './reportData';
  * Pure HTML builder for the PDF report. No I/O: photos arrive as ready-made data URIs.
  *
  * Footer on every page ("Not legal advice" + generated-on date):
- * - The footer is a `position: fixed; bottom: 0` element. Both print engines repeat fixed
- *   elements on every page: WKWebView (iOS, via expo-print) and Chromium (Android WebView).
+ * - The footer is a `position: fixed; bottom: 0` element. Chromium (Android WebView) repeats
+ *   fixed elements on every printed page. iOS is NOT guaranteed: expo-print 58 (ios/
+ *   ExpoPrintToFile.swift) loads the HTML in a WKWebView and paginates it with
+ *   `UIPrintPageRenderer` + `webView.viewPrintFormatter()` (or `UIMarkupTextPrintFormatter`
+ *   when `useMarkupFormatter` is set). That path is UIKit pagination of the web content, not
+ *   the browser print engine, and neither Expo nor Apple documents per-page repetition of
+ *   fixed elements or `@page` support there. So the fixed footer is a best effort on iOS, and
+ *   the guaranteed copies of "Not legal advice" are in the text flow: the cover header line
+ *   and a closing line at the end of the document (see `buildReportHtml`).
  * - Space for it is reserved by a `<tfoot>` spacer on a wrapping table. `table-footer-group`
  *   repeats at the bottom of every printed page in WebKit and Chromium, so body text never
  *   runs under the footer. A bare `@page` bottom margin would not do this, because fixed
@@ -52,6 +59,9 @@ const STATUS_LABEL = {
   missed: 'Session not logged as delivered',
 } as const;
 
+/** Always in the text flow (cover and end of document), in addition to the fixed footer. */
+export const NOT_LEGAL_ADVICE_LINE = 'Not legal advice.';
+
 export const footerText = (generatedOn: string) =>
   `Not legal advice. Generated on ${formatYmd(generatedOn)}.`;
 
@@ -74,6 +84,8 @@ tr { break-inside: avoid; page-break-inside: avoid; }
 .facts td.muted { white-space: nowrap; }
 .entry-photo { display: block; max-width: 140px; max-height: 140px; margin-top: 4pt; border: 1px solid #D9DEE5; }
 .note { margin-top: 3pt; }
+.closing { margin-top: 14pt; }
+.small { font-size: 9pt; }
 table.frame { width: 100%; table-layout: fixed; border-collapse: collapse; }
 table.frame > tbody > tr, table.frame > tfoot > tr { break-inside: auto; page-break-inside: auto; }
 table.frame > tbody > tr > td, table.frame > tfoot > tr > td { padding: 0; border: 0; }
@@ -82,12 +94,23 @@ tfoot { display: table-footer-group; }
 .footer { position: fixed; bottom: 0; left: 0; right: 0; height: 28pt; border-top: 1px solid #D9DEE5; padding-top: 6pt; font-size: 9pt; color: #4A5866; background: #FFFFFF; }
 `;
 
+/** Provider and setting (when set) as a small line under the service name. */
+export const serviceDetailText = (r: { provider: string | null; setting: string | null }) =>
+  [r.provider, r.setting].filter(Boolean).join(', ');
+
+function serviceDetail(r: ReportData['rows'][number]): string {
+  const detail = serviceDetailText(r);
+  return detail ? `<div class="small muted">${text(detail)}</div>` : '';
+}
+
 function summaryTable(data: ReportData): string {
-  if (data.rows.length === 0) return '<p class="muted">No services are set up.</p>';
+  if (data.rows.length === 0) {
+    return `<p class="muted">${data.hasServices ? 'No services have entries in this range.' : 'No services are set up.'}</p>`;
+  }
   const body = data.rows
     .map(
       (r) => `<tr>
-<td>${text(r.serviceName)}</td>
+<td>${text(r.serviceName)}${serviceDetail(r)}</td>
 <td class="num">${formatMinutes(r.promisedMinutes)} min</td>
 <td class="num">${formatMinutes(r.deliveredMinutes)} min (${r.deliveredCount})</td>
 <td class="num">${formatMinutes(r.partialMinutes)} min (${r.partialCount})</td>
@@ -174,7 +197,8 @@ export function buildReportHtml(input: ReportHtmlInput): string {
 <tr><td class="muted">Report range</td><td>${escapeHtml(formatYmd(data.range.start))} to ${escapeHtml(formatYmd(data.range.end))}</td></tr>
 <tr><td class="muted">Generated on</td><td>${escapeHtml(formatYmd(generatedOn))}</td></tr>
 </table>
-<p class="muted" style="margin-top:8pt">${escapeHtml(NOT_LEGAL_ADVICE_BODY)} Minutes are entered by a parent.</p>
+<p style="margin-top:8pt"><strong>${escapeHtml(NOT_LEGAL_ADVICE_LINE)}</strong></p>
+<p class="muted">${escapeHtml(NOT_LEGAL_ADVICE_BODY)} Minutes are entered by a parent.</p>
 ${notes.map((n) => `<p class="muted">${escapeHtml(n)}</p>`).join('\n')}
 
 <h2>Minutes promised and logged</h2>
@@ -182,6 +206,7 @@ ${summaryTable(data)}
 
 <h2>Dated sessions and contacts</h2>
 ${timelineSection(input)}
+<p class="muted closing">${escapeHtml(footerText(generatedOn))}</p>
 </td></tr></tbody>
 <tfoot><tr><td><div class="footer-spacer"></div></td></tr></tfoot>
 </table>

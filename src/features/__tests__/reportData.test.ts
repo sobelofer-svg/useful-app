@@ -121,6 +121,8 @@ describe('buildReportData', () => {
       {
         serviceId: 1,
         serviceName: 'Speech',
+        provider: null,
+        setting: null,
         promisedMinutes: 310,
         deliveredMinutes: 30,
         deliveredCount: 1,
@@ -131,6 +133,8 @@ describe('buildReportData', () => {
       {
         serviceId: 2,
         serviceName: 'OT',
+        provider: null,
+        setting: null,
         promisedMinutes: 31,
         deliveredMinutes: 20,
         deliveredCount: 1,
@@ -218,5 +222,48 @@ describe('invalidNote', () => {
   it('uses neutral singular and plural wording', () => {
     expect(invalidNote(1)).toBe('1 entry could not be read and was left out.');
     expect(invalidNote(3)).toBe('3 entries could not be read and were left out.');
+  });
+});
+
+describe('malformed service dates and provider details', () => {
+  const range = { start: '2026-12-01', end: '2026-12-31' };
+  it('skips a service with a malformed start or end date and counts it', () => {
+    const out = buildReportData({
+      child,
+      services: [
+        svc(1, 'Good'),
+        svc(2, 'Bad start', { startDate: 'oops' }),
+        svc(3, 'Bad end', { endDate: '2026-13-45' }),
+      ],
+      sessions: [],
+      contacts: [],
+      range,
+    });
+    expect(out.rows.map((r) => r.serviceName)).toEqual(['Good']);
+    expect(out.invalidCount).toBe(2);
+    expect(out.hasServices).toBe(true);
+  });
+
+  it('carries provider and setting, trimmed, null when blank', () => {
+    const out = buildReportData({
+      child,
+      services: [svc(1, 'A', { provider: ' Ms. Lee ', setting: '  ' })],
+      sessions: [],
+      contacts: [],
+      range,
+    });
+    expect(out.rows[0]).toMatchObject({ provider: 'Ms. Lee', setting: null });
+  });
+
+  it('keeps hasServices true when only an archived service with no data exists', () => {
+    const out = buildReportData({
+      child,
+      services: [svc(1, 'Old', { archived: true, endDate: '2026-10-01' })],
+      sessions: [],
+      contacts: [],
+      range,
+    });
+    expect(out.rows).toEqual([]);
+    expect(out.hasServices).toBe(true);
   });
 });

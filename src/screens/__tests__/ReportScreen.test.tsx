@@ -1,5 +1,8 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
+import { AppState } from 'react-native';
+
+import { canExportPdf } from '@/features/entitlements';
 import { exportReportPdf } from '@/features/exportReport';
 import { makeRepos } from '@/test/makeRepos';
 import { renderWithRepos, seed } from '@/test/render';
@@ -12,6 +15,7 @@ jest.mock('@/lib/useRefreshOnFocus', () => ({
     mockUseEffect(load, [load]);
   },
 }));
+jest.mock('@/features/entitlements', () => ({ canExportPdf: jest.fn(() => true) }));
 jest.mock('@/features/exportReport', () => ({ exportReportPdf: jest.fn() }));
 // The native picker cannot run in Jest: a pressable that sets a fixed date stands in for it.
 jest.mock('@/components/ui/DateField', () => ({
@@ -145,4 +149,98 @@ it('shows a neutral error when export fails', async () => {
   await renderWithRepos(<ReportScreen />, repos);
   await fireEvent.press(screen.getByTestId('export-pdf'));
   expect(await screen.findByText(/could not be created or shared/)).toBeTruthy();
+});
+
+it('ignores a second tap while an export is running', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  let finish: (v: { photosOmitted: number }) => void = () => {};
+  jest.mocked(exportReportPdf).mockReturnValue(new Promise((r) => (finish = r)));
+  await renderWithRepos(<ReportScreen />, repos);
+  const button = screen.getByTestId('export-pdf');
+  // Both presses run before React re-renders, so only the ref guard can stop the second.
+  await act(async () => {
+    fireEvent.press(button);
+    fireEvent.press(button);
+  });
+  expect(exportReportPdf).toHaveBeenCalledTimes(1);
+  await act(async () => finish({ photosOmitted: 0 }));
+});
+
+it('resolves the range with the current date at export time', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  jest.mocked(exportReportPdf).mockResolvedValue({ photosOmitted: 0 });
+  await renderWithRepos(<ReportScreen />, repos);
+  jest.setSystemTime(new Date(2027, 0, 2, 8, 0, 0));
+  await fireEvent.press(screen.getByTestId('export-pdf'));
+  await waitFor(() => expect(exportReportPdf).toHaveBeenCalledTimes(1));
+  expect(jest.mocked(exportReportPdf).mock.calls[0][0].range).toEqual({
+    start: '2027-01-01',
+    end: '2027-01-31',
+  });
+});
+
+it('refreshes the preset range when the app becomes active', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  let listener: (s: string) => void = () => {};
+  jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+    _: string,
+    l: (s: string) => void,
+  ) => {
+    listener = l;
+    return { remove: jest.fn() };
+  }) as never);
+  await renderWithRepos(<ReportScreen />, repos);
+  expect(screen.getByText('Dec 1, 2026 to Dec 31, 2026')).toBeTruthy();
+  jest.setSystemTime(new Date(2027, 0, 2, 8, 0, 0));
+  await act(async () => listener('active'));
+  expect(screen.getByText('Jan 1, 2027 to Jan 31, 2027')).toBeTruthy();
+});
+
+it('does not crash when building the report throws', async () => {
+  const repos = makeRepos();
+  const { speech } = seed(repos);
+  jest
+    .spyOn(repos.service, 'listByChild')
+    .mockReturnValue([{ ...speech, startDate: undefined }] as never);
+  await renderWithRepos(<ReportScreen />, repos);
+  expect(screen.getByTestId('export-pdf')).toBeDisabled();
+});
+
+it('disables export with a neutral hint when exporting is not allowed', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  jest.mocked(canExportPdf).mockReturnValueOnce(false).mockReturnValue(false);
+  await renderWithRepos(<ReportScreen />, repos);
+  expect(screen.getByTestId('export-pdf')).toBeDisabled();
+  expect(screen.getByText('PDF export is not available right now.')).toBeTruthy();
+  jest.mocked(canExportPdf).mockReturnValue(true);
+});
+
+it('shows provider and setting on the summary card', async () => {
+  const repos = makeRepos();
+  const { child } = seed(repos);
+  repos.service.create({
+    childId: child.id,
+    name: 'OT',
+    minutesRequired: 30,
+    frequency: 'week',
+    startDate: child.iepStartDate,
+    provider: 'Ms. Lee',
+    setting: 'Pull-out',
+  });
+  await renderWithRepos(<ReportScreen />, repos);
+  expect(screen.getByText('Ms. Lee, Pull-out')).toBeTruthy();
+});
+
+it('words the empty state for archived services and allows export with contacts only', async () => {
+  const repos = makeRepos();
+  const { child, speech } = seed(repos);
+  repos.service.update(speech.id, { archived: true, endDate: '2026-10-01' });
+  repos.contact.create({ childId: child.id, date: '2026-12-03', type: 'email', note: 'Hello' });
+  await renderWithRepos(<ReportScreen />, repos);
+  expect(screen.getByText('No services have entries in this range.')).toBeTruthy();
+  expect(screen.getByTestId('export-pdf')).toBeEnabled();
 });
