@@ -5,7 +5,7 @@ import { useTheme } from '@/theme/useTheme';
 
 type Props<T extends string> = {
   label?: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; disabled?: boolean }[];
   value: T | null;
   onChange: (v: T) => void;
   /** Equal-width single row (segmented control) instead of wrapping chips. */
@@ -31,7 +31,8 @@ export function ChoiceChips<T extends string>({
               key={o.value}
               accessibilityRole="radio"
               accessibilityLabel={o.label}
-              accessibilityState={{ checked: selected }}
+              accessibilityState={{ checked: selected, disabled: o.disabled }}
+              disabled={o.disabled}
               onPress={() => onChange(o.value)}
               style={[
                 styles.chip,
@@ -39,6 +40,7 @@ export function ChoiceChips<T extends string>({
                 {
                   backgroundColor: selected ? c.primaryTint : c.surface,
                   borderColor: selected ? c.primary : c.border,
+                  opacity: o.disabled ? 0.4 : 1,
                 },
               ]}
             >

@@ -66,7 +66,7 @@ export function TimelineScreen({
     const child = repos.child.list()[0];
     setServices(child ? repos.service.listByChild(child.id, { includeArchived: true }) : []);
     setContacts(child ? repos.contact.listByChild(child.id) : []);
-    setSessions(repos.session.list());
+    setSessions(child ? repos.session.listByChild(child.id) : []);
   }, [repos]);
   useRefreshOnFocus(load);
 
@@ -75,7 +75,7 @@ export function TimelineScreen({
   const [seenRequest, setSeenRequest] = useState(request);
   if (seenRequest !== request) {
     setSeenRequest(request);
-    if (serviceId !== undefined) setFilters((f) => ({ ...f, serviceId }));
+    if (serviceId !== undefined) setFilters({ type: 'all', serviceId });
   }
 
   // An unknown service (deleted) is treated as "all services".
@@ -83,7 +83,10 @@ export function TimelineScreen({
     filters.serviceId !== null && services.some((s) => s.id === filters.serviceId)
       ? filters.serviceId
       : null;
-  const active = { ...filters, serviceId: activeServiceId };
+  const active = {
+    serviceId: activeServiceId,
+    type: activeServiceId !== null && filters.type === 'contacts' ? ('all' as const) : filters.type,
+  };
 
   const allItems = useMemo(
     () => buildTimelineItems(sessions, contacts, services),
@@ -111,12 +114,26 @@ export function TimelineScreen({
             ...services.map((s) => ({ value: String(s.id), label: s.name })),
           ]}
           value={activeServiceId === null ? ALL : String(activeServiceId)}
-          onChange={(v) => setFilters((f) => ({ ...f, serviceId: v === ALL ? null : Number(v) }))}
+          onChange={(v) =>
+            setFilters((f) => {
+              const next = v === ALL ? null : Number(v);
+              return {
+                ...f,
+                serviceId: next,
+                type: next !== null && f.type === 'contacts' ? 'all' : f.type,
+              };
+            })
+          }
         />
       ) : null}
       <ChoiceChips
         label="Show"
-        options={TYPE_OPTIONS}
+        options={
+          // Contacts have no service, so that chip would always be empty while a service is chosen.
+          activeServiceId === null
+            ? TYPE_OPTIONS
+            : TYPE_OPTIONS.map((o) => ({ ...o, disabled: o.value === 'contacts' }))
+        }
         value={active.type}
         onChange={(type) => setFilters((f) => ({ ...f, type }))}
       />

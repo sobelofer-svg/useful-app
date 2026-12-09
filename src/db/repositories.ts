@@ -137,6 +137,17 @@ function buildRepositories(db: Db) {
         .orderBy(desc(sessions.date), desc(sessions.id))
         .all();
     },
+    /** All sessions of a child's services (archived included), newest date first. */
+    listByChild(childId: number): Session[] {
+      return db
+        .select({ session: sessions })
+        .from(sessions)
+        .innerJoin(services, eq(sessions.serviceId, services.id))
+        .where(eq(services.childId, childId))
+        .orderBy(desc(sessions.date), desc(sessions.id))
+        .all()
+        .map((r) => r.session);
+    },
     list(): Session[] {
       return db.select().from(sessions).orderBy(desc(sessions.date), desc(sessions.id)).all();
     },

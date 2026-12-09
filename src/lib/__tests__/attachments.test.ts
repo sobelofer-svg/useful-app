@@ -2,6 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 
 import {
   commitAttachment,
+  deleteAllAttachments,
   deleteAttachment,
   finalizeAttachment,
   isSafeAttachmentPath,
@@ -41,6 +42,12 @@ jest.mock('expo-file-system', () => {
     }
     create(opts: unknown) {
       mockDirCreate(this.uri, opts);
+    }
+    get exists() {
+      return mockExists;
+    }
+    delete() {
+      mockDelete(this.uri);
     }
   }
   return { File, Directory, Paths: { document: new Directory('file:///docs') } };
@@ -186,5 +193,18 @@ describe('pickImage', () => {
       status: 'picked',
       uri: 'file:///c/cam.jpg',
     });
+  });
+});
+
+describe('deleteAllAttachments', () => {
+  it('deletes the attachments folder when it exists', () => {
+    deleteAllAttachments();
+    expect(mockDelete).toHaveBeenCalledWith('file:///docs/attachments');
+  });
+
+  it('does nothing when the folder is missing', () => {
+    mockExists = false;
+    deleteAllAttachments();
+    expect(mockDelete).not.toHaveBeenCalled();
   });
 });

@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { ChoiceChips } from '@/components/ui/ChoiceChips';
+import { useSaveGuard } from '@/lib/useSaveGuard';
 import { FormScreen } from '@/components/ui/Screen';
 import { FieldError, TextField } from '@/components/ui/TextField';
 import { useRepos } from '@/db/RepoContext';
@@ -39,6 +40,7 @@ export function ServiceEditScreen({
   // Choosing "Other" keeps the chip selected while the name is typed.
   const [otherPicked, setOtherPicked] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const guard = useSaveGuard();
 
   const set = (patch: Partial<ServiceFormValues>) => {
     setValues((v) => ({ ...v, ...patch }));
@@ -61,11 +63,13 @@ export function ServiceEditScreen({
     const found = validateServiceForm(values);
     if (Object.keys(found).length > 0) return setErrors(found);
     if (!child) return setErrors({ name: 'Add your child first' });
+    if (!guard.begin()) return;
     const input = serviceFormToInput(values);
     try {
       if (existing) repos.service.update(existing.id, input);
       else repos.service.create({ ...input, childId: child.id, startDate: child.iepStartDate });
     } catch (e) {
+      guard.release();
       return setErrors(toFieldErrors(e, ['name', 'minutesRequired']));
     }
     onClose();
@@ -93,7 +97,7 @@ export function ServiceEditScreen({
     <FormScreen
       footer={
         <>
-          <Button label="Save" onPress={save} testID="save" />
+          <Button label="Save" onPress={save} disabled={guard.saving} testID="save" />
           {existing ? (
             <Button label="Archive service" variant="destructive" onPress={archive} />
           ) : null}

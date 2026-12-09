@@ -132,6 +132,36 @@ describe('settings', () => {
   });
 });
 
+describe('session.listByChild', () => {
+  it('returns only sessions of that child, newest first, archived services included', () => {
+    const a = makeChild();
+    const b = makeChild();
+    const sa = makeService(a.id);
+    const sb = makeService(b.id);
+    const old = repos.session.create({
+      serviceId: sa.id,
+      date: '2026-09-01',
+      status: 'delivered',
+      minutes: 30,
+    });
+    const recent = repos.session.create({
+      serviceId: sa.id,
+      date: '2026-10-01',
+      status: 'missed',
+      minutes: 0,
+    });
+    repos.session.create({
+      serviceId: sb.id,
+      date: '2026-09-15',
+      status: 'delivered',
+      minutes: 30,
+    });
+    repos.service.setArchived(sa.id, true);
+    expect(repos.session.listByChild(a.id).map((s) => s.id)).toEqual([recent.id, old.id]);
+    expect(repos.session.listByChild(999)).toEqual([]);
+  });
+});
+
 describe('cascades', () => {
   it('deleting a service removes its sessions; deleting a child removes services and contacts', () => {
     const c = makeChild();

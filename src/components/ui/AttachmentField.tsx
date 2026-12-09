@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, StyleSheet, Text, View } from 'react-native';
 
 import { pickImage, previewUri, type AttachmentState, type PickSource } from '@/lib/attachments';
 import { radii, spacing, typography } from '@/theme/tokens';
@@ -11,7 +11,8 @@ import { FieldError } from './TextField';
 type Props = {
   label: string;
   value: AttachmentState;
-  onChange: (next: AttachmentState) => void;
+  /** Receives an updater so a late picker result merges with the current form state. */
+  onChange: (update: (prev: AttachmentState) => AttachmentState) => void;
   testID?: string;
 };
 
@@ -19,15 +20,22 @@ type Props = {
 export function AttachmentField({ label, value, onChange, testID = 'attachment' }: Props) {
   const { c } = useTheme();
   const [error, setError] = useState<string | undefined>();
+  const [denied, setDenied] = useState(false);
   const uri = previewUri(value);
 
   const pick = async (source: PickSource) => {
     setError(undefined);
+    setDenied(false);
     try {
       const result = await pickImage(source);
-      if (result.status === 'picked') onChange({ ...value, pendingUri: result.uri });
+      if (result.status === 'picked') onChange((prev) => ({ ...prev, pendingUri: result.uri }));
       else if (result.status === 'denied') {
-        setError('Camera access is off. You can turn it on in your phone settings.');
+        setError(
+          source === 'camera'
+            ? 'Camera access is off. You can turn it on in your phone settings.'
+            : 'Photo access is off. You can turn it on in your phone settings.',
+        );
+        setDenied(true);
       }
     } catch {
       setError('Could not open the photo picker. Please try again.');
@@ -51,7 +59,7 @@ export function AttachmentField({ label, value, onChange, testID = 'attachment' 
               label="Remove photo"
               variant="destructive"
               compact
-              onPress={() => onChange({ path: null, pendingUri: null })}
+              onPress={() => onChange(() => ({ path: null, pendingUri: null }))}
               testID={`${testID}-remove`}
             />
           </View>
@@ -79,6 +87,15 @@ export function AttachmentField({ label, value, onChange, testID = 'attachment' 
         </View>
       </View>
       {error ? <FieldError message={error} /> : null}
+      {denied ? (
+        <Button
+          label="Open Settings"
+          variant="text"
+          compact
+          onPress={() => void Linking.openSettings()}
+          testID={`${testID}-settings`}
+        />
+      ) : null}
     </View>
   );
 }

@@ -5,9 +5,10 @@ import { ContactScreen } from '@/screens/ContactScreen';
 export default function ContactRoute() {
   const router = useRouter();
   const { contactId } = useLocalSearchParams<{ contactId?: string }>();
+  const parsed = contactId ? Number(contactId) : NaN;
   return (
     <ContactScreen
-      contactId={contactId ? Number(contactId) : undefined}
+      contactId={Number.isInteger(parsed) ? parsed : undefined}
       onClose={() => router.back()}
     />
   );

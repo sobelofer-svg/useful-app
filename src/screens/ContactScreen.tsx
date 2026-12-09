@@ -21,6 +21,7 @@ import {
 import { commitAttachment, deleteAttachment, finalizeAttachment } from '@/lib/attachments';
 import { todayYmd } from '@/lib/dates';
 import { GENERAL_ERROR, toFieldErrors, type FieldErrors } from '@/lib/formErrors';
+import { useSaveGuard } from '@/lib/useSaveGuard';
 import { useDiscardGuard } from '@/lib/useDiscardGuard';
 import { typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -49,6 +50,7 @@ export function ContactScreen({ contactId, onClose }: Props) {
 
   const [values, setValues] = useState<ContactFormValues | null>(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const guard = useSaveGuard();
   const allowClose = useDiscardGuard(
     values !== null && initial !== null && isContactFormDirty(values, initial),
   );
@@ -61,7 +63,7 @@ export function ContactScreen({ contactId, onClose }: Props) {
     return (
       <FormScreen raised>
         <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
-          Add contact
+          {contactId !== undefined ? 'Edit contact' : 'Add contact'}
         </Text>
         <Text style={[styles.body, { color: c.textSecondary }]}>
           {contactId !== undefined ? 'This contact could not be found.' : 'Add your child first.'}
@@ -79,6 +81,7 @@ export function ContactScreen({ contactId, onClose }: Props) {
   const save = () => {
     const found = validateContactForm(values, todayYmd());
     if (Object.keys(found).length > 0) return setErrors(found);
+    if (!guard.begin()) return;
     const previous = existing?.attachmentPath ?? null;
     let attachmentPath: string | null = null;
     try {
@@ -88,6 +91,7 @@ export function ContactScreen({ contactId, onClose }: Props) {
       else if (child) repos.contact.create({ ...input, childId: child.id });
     } catch (e) {
       if (attachmentPath !== values.attachment.path) deleteAttachment(attachmentPath);
+      guard.release();
       return setErrors(toFieldErrors(e, RENDERED_FIELDS));
     }
     finalizeAttachment(previous, attachmentPath);
@@ -102,7 +106,13 @@ export function ContactScreen({ contactId, onClose }: Props) {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          repos.contact.delete(existing.id);
+          try {
+            repos.contact.delete(existing.id);
+          } catch {
+            return setErrors({
+              [GENERAL_ERROR]: 'Could not delete this contact. Please try again.',
+            });
+          }
           deleteAttachment(existing.attachmentPath);
           close();
         },
@@ -115,7 +125,7 @@ export function ContactScreen({ contactId, onClose }: Props) {
       raised
       footer={
         <>
-          <Button label="Save" onPress={save} testID="save" />
+          <Button label="Save" onPress={save} disabled={guard.saving} testID="save" />
           {existing ? (
             <Button label="Delete contact" variant="destructive" onPress={remove} testID="delete" />
           ) : null}
@@ -156,7 +166,10 @@ export function ContactScreen({ contactId, onClose }: Props) {
       <AttachmentField
         label="Screenshot or photo (optional)"
         value={values.attachment}
-        onChange={(attachment) => set({ attachment })}
+        onChange={(update) => {
+          setValues((v) => (v ? { ...v, attachment: update(v.attachment) } : v));
+          setErrors({});
+        }}
         testID="attachment"
       />
       {errors[GENERAL_ERROR] ? <FieldError message={errors[GENERAL_ERROR]} /> : null}

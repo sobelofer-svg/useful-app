@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
 import { todayYmd } from '@/lib/dates';
 import { makeRepos } from '@/test/makeRepos';
@@ -87,6 +87,59 @@ it('removes the stored file when the attachment is removed and when the contact 
   await fireEvent.press(screen.getByTestId('save'));
   expect(repos.contact.get(c.id)?.attachmentPath).toBeNull();
   expect(mockDelete).toHaveBeenCalledWith('attachments/old.jpg');
+});
+
+it('shows an error and keeps the file when delete fails', async () => {
+  const repos = makeRepos();
+  const { child } = seed(repos);
+  const c = repos.contact.create({
+    childId: child.id,
+    date: '2026-12-01',
+    type: 'call',
+    note: 'n',
+    attachmentPath: 'attachments/old.jpg',
+  });
+  jest.spyOn(repos.contact, 'delete').mockImplementation(() => {
+    throw new Error('db');
+  });
+  const onClose = jest.fn();
+  await renderWithRepos(<ContactScreen contactId={c.id} onClose={onClose} />, repos);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+    buttons?.find((b) => b.text === 'Delete')?.onPress?.();
+  });
+  await fireEvent.press(screen.getByTestId('delete'));
+  alert.mockRestore();
+  expect(screen.getByText(/Could not delete this contact/)).toBeTruthy();
+  expect(mockDelete).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it('creates one contact on a double tap of Save', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  await renderWithRepos(<ContactScreen onClose={jest.fn()} />, repos);
+  await fireEvent.changeText(screen.getByTestId('note'), 'Once');
+  await fireEvent.press(screen.getByTestId('save'));
+  await fireEvent.press(screen.getByTestId('save'));
+  expect(repos.contact.listByChild(1)).toHaveLength(1);
+});
+
+it('offers Open Settings when photo access is denied', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  mockPick.mockResolvedValue({ status: 'denied' });
+  const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+  await renderWithRepos(<ContactScreen onClose={jest.fn()} />, repos);
+  await fireEvent.press(screen.getByTestId('attachment-camera'));
+  await fireEvent.press(await screen.findByTestId('attachment-settings'));
+  expect(open).toHaveBeenCalled();
+});
+
+it('shows Edit contact in the title when the id is not found', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  await renderWithRepos(<ContactScreen contactId={999} onClose={jest.fn()} />, repos);
+  expect(screen.getByText('Edit contact')).toBeTruthy();
 });
 
 it('deletes the record and its file', async () => {

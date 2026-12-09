@@ -21,6 +21,7 @@ import {
 } from '@/features/sessionForm';
 import { commitAttachment, deleteAttachment, finalizeAttachment } from '@/lib/attachments';
 import { todayYmd } from '@/lib/dates';
+import { useSaveGuard } from '@/lib/useSaveGuard';
 import { useDiscardGuard } from '@/lib/useDiscardGuard';
 import { GENERAL_ERROR, toFieldErrors, type FieldErrors } from '@/lib/formErrors';
 import { typography } from '@/theme/tokens';
@@ -56,6 +57,7 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
 
   const [values, setValues] = useState<SessionFormValues | null>(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const guard = useSaveGuard();
   const allowClose = useDiscardGuard(
     values !== null && initial !== null && isSessionFormDirty(values, initial),
   );
@@ -95,6 +97,7 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
   const save = () => {
     const found = validateSessionForm(values);
     if (Object.keys(found).length > 0) return setErrors(found);
+    if (!guard.begin()) return;
     const previous = existing?.photoPath ?? null;
     let photoPath: string | null = null;
     try {
@@ -104,6 +107,7 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
       else repos.session.create(input);
     } catch (e) {
       if (photoPath !== values.photo.path) deleteAttachment(photoPath);
+      guard.release();
       return setErrors(toFieldErrors(e, RENDERED_FIELDS));
     }
     finalizeAttachment(previous, photoPath);
@@ -118,7 +122,13 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          repos.session.delete(existing.id);
+          try {
+            repos.session.delete(existing.id);
+          } catch {
+            return setErrors({
+              [GENERAL_ERROR]: 'Could not delete this session. Please try again.',
+            });
+          }
           deleteAttachment(existing.photoPath);
           close();
         },
@@ -133,7 +143,7 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
       raised
       footer={
         <>
-          <Button label="Save" onPress={save} testID="save" />
+          <Button label="Save" onPress={save} disabled={guard.saving} testID="save" />
           {existing ? (
             <Button label="Delete session" variant="destructive" onPress={remove} testID="delete" />
           ) : null}
@@ -202,7 +212,10 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
       <AttachmentField
         label="Photo (optional)"
         value={values.photo}
-        onChange={(photo) => set({ photo })}
+        onChange={(update) => {
+          setValues((v) => (v ? { ...v, photo: update(v.photo) } : v));
+          setErrors({});
+        }}
         testID="photo"
       />
       {errors.status ? <FieldError message={errors.status} /> : null}

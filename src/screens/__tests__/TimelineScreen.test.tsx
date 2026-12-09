@@ -94,17 +94,62 @@ it('honors the serviceId param and can clear the filter', async () => {
 });
 
 it('filters by type and shows a no-match state with Clear filters', async () => {
-  const { repos, speech, s1, c1 } = seedData();
+  const { repos, s1, c1 } = seedData();
+  const child = repos.child.list()[0];
+  repos.service.create({
+    childId: child.id,
+    name: 'PT',
+    minutesRequired: 10,
+    frequency: 'week',
+    startDate: child.iepStartDate,
+  });
   await renderWithRepos(<TimelineScreen {...handlers()} />, repos);
   await fireEvent.press(screen.getByRole('radio', { name: 'Contacts' }));
   expect(screen.getByTestId(`row-c${c1.id}`)).toBeTruthy();
   expect(screen.queryByTestId(`row-s${s1.id}`)).toBeNull();
 
-  await fireEvent.press(screen.getByRole('radio', { name: speech.name }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'All' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'PT' }));
   expect(screen.getByText('Nothing matches these filters')).toBeTruthy();
   await fireEvent.press(screen.getByTestId('clear-filters'));
   expect(screen.getByTestId(`row-c${c1.id}`)).toBeTruthy();
   expect(screen.getByTestId(`row-s${s1.id}`)).toBeTruthy();
+});
+
+it('disables the Contacts chip while a service is selected and resets type on a Home request', async () => {
+  const { repos, ot, c1 } = seedData();
+  const h = handlers();
+  await renderWithRepos(<TimelineScreen {...h} />, repos);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Contacts' }));
+  expect(screen.getByTestId(`row-c${c1.id}`)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: ot.name }));
+  // Type fell back to All, and Contacts can no longer be chosen.
+  expect(screen.getByRole('radio', { name: 'All' }).props.accessibilityState.checked).toBe(true);
+  expect(screen.getByRole('radio', { name: 'Contacts' }).props.accessibilityState.disabled).toBe(
+    true,
+  );
+});
+
+it('resets the type filter when a Home card request arrives', async () => {
+  const { repos, ot, s2 } = seedData();
+  const h = handlers();
+  const ui = (props: { serviceId?: number; at?: string }) => (
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <RepoProvider repos={repos}>
+        <TimelineScreen {...h} serviceId={props.serviceId} serviceRequest={props.at} />
+      </RepoProvider>
+    </SafeAreaProvider>
+  );
+  const { rerender } = await renderWithRepos(<TimelineScreen {...h} />, repos);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Contacts' }));
+  await rerender(ui({ serviceId: ot.id, at: '1' }));
+  expect(screen.getByRole('radio', { name: 'All' }).props.accessibilityState.checked).toBe(true);
+  expect(screen.getByTestId(`row-s${s2.id}`)).toBeTruthy();
 });
 
 it('ignores an unknown serviceId', async () => {

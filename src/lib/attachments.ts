@@ -67,6 +67,16 @@ export function deleteAttachment(relativePath: string | null | undefined): void 
   }
 }
 
+/** Wipes every stored attachment (used when all app data is deleted). Never throws. */
+export function deleteAllAttachments(): void {
+  try {
+    const dir = new Directory(Paths.document, ATTACHMENT_DIR);
+    if (dir.exists) dir.delete();
+  } catch {
+    // Best effort: leftover files are harmless once the records are gone.
+  }
+}
+
 /** Edit state for one attachment field: what is stored now, and what the user chose in the form. */
 export type AttachmentState = {
   /** Relative path currently stored (null when none or removed in the form). */
