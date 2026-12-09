@@ -174,6 +174,28 @@ describe('buildReportData', () => {
     expect(data.rows.map((r) => r.serviceName)).toEqual(['Old']);
   });
 
+  it('uses inclusive bounds, keeps archived services with sessions and drops other children', () => {
+    const data = buildReportData({
+      child,
+      services: [svc(1, 'Speech'), svc(2, 'Old OT', { archived: true, startDate: '2027-01-01' })],
+      sessions: [
+        ses(1, 1, '2026-09-30'),
+        ses(2, 1, '2026-10-01'),
+        ses(3, 1, '2026-10-31', { status: 'partial', minutes: 10 }),
+        ses(4, 1, '2026-11-01'),
+        ses(5, 2, '2026-10-15', { minutes: 25 }),
+        ses(6, 99, '2026-10-15'), // service of another child
+      ],
+      contacts: [con(1, '2026-10-01'), con(2, '2026-10-31'), con(3, '2026-09-30')],
+      range,
+    });
+    expect(data.rows.map((r) => [r.serviceName, r.deliveredMinutes, r.partialMinutes])).toEqual([
+      ['Speech', 30, 10],
+      ['Old OT', 25, 0],
+    ]);
+    expect(data.entries.map((e) => e.key)).toEqual(['s2', 'c1', 's5', 's3', 'c2']);
+  });
+
   it('handles no services', () => {
     const data = buildReportData({ child, services: [], sessions: [], contacts: [], range });
     expect(data.rows).toEqual([]);

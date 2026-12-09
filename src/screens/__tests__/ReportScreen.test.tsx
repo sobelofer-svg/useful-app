@@ -127,6 +127,17 @@ it('exports with the photo toggle and the generated-on date', async () => {
   expect(opts).toEqual({ includePhotos: true, generatedOn: '2026-12-09' });
 });
 
+it('dates the export with the current day even if the screen was opened the day before', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  jest.mocked(exportReportPdf).mockResolvedValue({ photosOmitted: 0 });
+  await renderWithRepos(<ReportScreen />, repos);
+  jest.setSystemTime(new Date(2026, 11, 10, 8, 0, 0));
+  await fireEvent.press(screen.getByTestId('export-pdf'));
+  await waitFor(() => expect(exportReportPdf).toHaveBeenCalledTimes(1));
+  expect(jest.mocked(exportReportPdf).mock.calls[0][1].generatedOn).toBe('2026-12-10');
+});
+
 it('shows a neutral error when export fails', async () => {
   const repos = makeRepos();
   seed(repos);

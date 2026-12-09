@@ -62,8 +62,19 @@ export async function exportReportPdf(
 
   clearOldReports();
   const target = new File(Paths.cache, reportFileName(options.generatedOn));
-  if (target.exists) target.delete();
-  new File(printed.uri).move(target);
+  const source = new File(printed.uri);
+  try {
+    if (target.exists) target.delete();
+    source.move(target);
+  } catch (error) {
+    // Do not leave a copy of the child's report behind in the print cache.
+    try {
+      if (source.exists) source.delete();
+    } catch {
+      // Best effort.
+    }
+    throw error;
+  }
 
   await Sharing.shareAsync(target.uri, {
     mimeType: 'application/pdf',

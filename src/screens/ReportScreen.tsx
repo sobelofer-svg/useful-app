@@ -69,7 +69,11 @@ export function ReportScreen() {
     setExportError(null);
     setExportNote(null);
     try {
-      const { photosOmitted } = await exportReportPdf(data, { includePhotos, generatedOn: today });
+      const { photosOmitted } = await exportReportPdf(data, {
+        includePhotos,
+        // Read the clock now: `today` is only refreshed on focus and can be a day old.
+        generatedOn: todayYmd(),
+      });
       if (photosOmitted > 0) {
         setExportNote(
           `${photosOmitted} ${photosOmitted === 1 ? 'photo was' : 'photos were'} not included in the file.`,

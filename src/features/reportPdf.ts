@@ -64,17 +64,19 @@ h1 { font-size: 22pt; margin: 0 0 4pt; }
 h2 { font-size: 14pt; margin: 20pt 0 8pt; break-after: avoid; page-break-after: avoid; }
 p { margin: 0 0 6pt; }
 .muted { color: #4A5866; }
-table.data { width: 100%; border-collapse: collapse; }
-table.data th, table.data td { border: 1px solid #D9DEE5; padding: 5pt 6pt; text-align: left; vertical-align: top; font-size: 10pt; }
+table.data { width: 100%; table-layout: fixed; border-collapse: collapse; }
+table.data th, table.data td { border: 1px solid #D9DEE5; padding: 5pt 6pt; text-align: left; vertical-align: top; font-size: 10pt; overflow-wrap: anywhere; word-break: break-word; }
 table.data th { background: #F6F7F9; }
-table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
+table.data td.date { white-space: nowrap; }
 tr { break-inside: avoid; page-break-inside: avoid; }
-.facts td { border: 0; padding: 2pt 12pt 2pt 0; font-size: 11pt; }
+.facts td { border: 0; padding: 2pt 12pt 2pt 0; font-size: 11pt; overflow-wrap: anywhere; word-break: break-word; }
+.facts td.muted { white-space: nowrap; }
 .entry-photo { display: block; max-width: 140px; max-height: 140px; margin-top: 4pt; border: 1px solid #D9DEE5; }
 .note { margin-top: 3pt; }
-table.frame { width: 100%; border-collapse: collapse; }
+table.frame { width: 100%; table-layout: fixed; border-collapse: collapse; }
 table.frame > tbody > tr, table.frame > tfoot > tr { break-inside: auto; page-break-inside: auto; }
-table.frame td { padding: 0; border: 0; }
+table.frame > tbody > tr > td, table.frame > tfoot > tr > td { padding: 0; border: 0; }
 tfoot { display: table-footer-group; }
 .footer-spacer { height: 34pt; }
 .footer { position: fixed; bottom: 0; left: 0; right: 0; height: 28pt; border-top: 1px solid #D9DEE5; padding-top: 6pt; font-size: 9pt; color: #4A5866; background: #FFFFFF; }
@@ -94,6 +96,7 @@ function summaryTable(data: ReportData): string {
     )
     .join('\n');
   return `<table class="data">
+<colgroup><col style="width:28%"><col style="width:18%"><col style="width:18%"><col style="width:18%"><col style="width:18%"></colgroup>
 <thead><tr><th>Service</th><th class="num">Minutes promised</th><th class="num">Logged as delivered (sessions)</th><th class="num">Logged as partial (sessions)</th><th class="num">Sessions not logged as delivered</th></tr></thead>
 <tbody>
 ${body}
@@ -113,14 +116,14 @@ function entryRow(e: ReportEntry, input: ReportHtmlInput): string {
   if (e.kind === 'session') {
     const minutes = e.status === 'missed' ? '' : `${formatMinutes(e.minutes)} min`;
     return `<tr>
-<td style="white-space:nowrap">${escapeHtml(formatYmd(e.date))}</td>
+<td class="date">${escapeHtml(formatYmd(e.date))}</td>
 <td>Session: ${text(e.serviceName)}</td>
 <td>${STATUS_LABEL[e.status]}${minutes ? `, ${minutes}` : ''}${note}${img}</td>
 </tr>`;
   }
   const person = e.person ? `, ${text(e.person)}` : '';
   return `<tr>
-<td style="white-space:nowrap">${escapeHtml(formatYmd(e.date))}</td>
+<td class="date">${escapeHtml(formatYmd(e.date))}</td>
 <td>Contact: ${escapeHtml(e.typeLabel)}${person}</td>
 <td>${note}${img}</td>
 </tr>`;
@@ -132,6 +135,7 @@ function timelineSection(input: ReportHtmlInput): string {
     return '<p class="muted">No sessions or contacts were logged in this date range.</p>';
   }
   return `<table class="data">
+<colgroup><col style="width:16%"><col style="width:32%"><col style="width:52%"></colgroup>
 <thead><tr><th>Date</th><th>Entry</th><th>Details</th></tr></thead>
 <tbody>
 ${data.entries.map((e) => entryRow(e, input)).join('\n')}

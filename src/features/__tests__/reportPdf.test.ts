@@ -133,6 +133,21 @@ describe('buildReportHtml', () => {
     expect(html()).toContain('@page { margin: 0; }');
   });
 
+  it('keeps the layout frame rule off the data tables', () => {
+    // A descendant `table.frame td` rule stripped padding and borders from every data cell.
+    const css = html().split('<style>')[1].split('</style>')[0];
+    expect(css).not.toMatch(/table\.frame\s+td\b/);
+    expect(css).toContain('table.frame > tbody > tr > td, table.frame > tfoot > tr > td');
+  });
+
+  it('wraps long unbroken text instead of pushing columns off the page', () => {
+    const out = html();
+    expect(out).toMatch(/table\.data \{[^}]*table-layout: fixed/);
+    expect(out).toMatch(/table\.data th, table\.data td \{[^}]*overflow-wrap: anywhere/);
+    expect(out).toMatch(/table\.frame \{[^}]*table-layout: fixed/);
+    expect(out).toContain('<colgroup>');
+  });
+
   it('handles empty services and entries', () => {
     const out = buildReportHtml({
       data: { ...data, rows: [], entries: [], invalidCount: 0 },
