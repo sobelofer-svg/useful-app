@@ -55,7 +55,7 @@ Repeat for each key and each environment (`development`, `preview`, `production`
 
 ## 3. EAS build profiles
 
-Note: no `eas.json` exists in the repo yet. The Builder should add one like this when builds are needed.
+The repo's `eas.json`:
 
 ```json
 {
