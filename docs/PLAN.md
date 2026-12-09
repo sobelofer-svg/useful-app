@@ -1,0 +1,124 @@
+# Build plan: IEP services tracker (v1)
+
+Source research: https://claude.ai/artifact/5ubHqzeEt63d2qiWVi5Hzo (checked 2026-12-09).
+Owner of this file: Planner. Builder works through the task list in order; Bug Tester checks each milestone.
+
+## 1. One line
+
+A parent logs the IEP services their child receives (speech, OT, etc.) and exports a dated PDF that shows minutes promised vs. minutes logged, for IEP meetings or complaints.
+
+## 2. Hard rules for v1 (from the legal-safety review; do not break)
+
+- **Data stays on the device.** No server, no accounts, no login, no cloud sync we run.
+- **No ads, analytics, crash-reporting or attribution SDKs** that can see app content. The only third-party SDK allowed is the payments SDK (see stack).
+- **Parents only.** 18+ age rating. No child login; children never type into the app.
+- **Facts, not advice.** Never tell the parent what they are "owed". No "you're owed X hours" math. Show promised vs. logged numbers only.
+- **Neutral wording.** E.g. "Session not logged as delivered", never "school failed" or similar. No AI-written text in v1.
+- **"Not legal advice"** shown on the Report screen, in Settings, and in the footer of every PDF page.
+- **No audio recording** in v1.
+- **Lock and delete.** Optional Face ID / passcode lock; one-tap "Delete all data" in Settings.
+- **Consent screen** on first launch: the app stores sensitive information about your child on this phone.
+
+## 3. Stack (decided)
+
+| Need | Choice | Why |
+|---|---|---|
+| App framework | Expo (React Native) SDK 58 + TypeScript, Expo Router | One codebase; ship iOS first, Android later with little extra work |
+| Platform for v1 | **iOS only** | Research recommendation; App Store subscriptions; parent audience skews iPhone |
+| Local database | `expo-sqlite` + Drizzle ORM (with migrations) | Real relational data (services → sessions), easy date-range queries |
+| Photos/attachments | `expo-image-picker`, files copied into the app's document folder | Stays on device |
+| PDF | `expo-print` (HTML → PDF) + `expo-sharing` | No server needed |
+| Reminders | `expo-notifications` (local only, no push server) | Weekly "log this week's sessions" nudge |
+| App lock | `expo-local-authentication` | Face ID / passcode |
+| Payments | RevenueCat (`react-native-purchases`) over App Store subscriptions | Fastest correct paywall; sees purchase data only, never app content. Note in privacy policy |
+| Backup | Device iCloud backup covers the app's files automatically; plus "Export backup file" / "Import backup file" (JSON + photos zip) via share sheet | No server of ours |
+| Tests | Jest + React Native Testing Library; unit tests for all date/minute math | The numbers are the product, so they must be right |
+| Builds | EAS Build + EAS Submit | Standard Expo path to TestFlight |
+
+## 4. Core user flows
+
+1. **Set up:** consent → add child (name, IEP start and end dates) → add each service (name, minutes, frequency, provider, setting) → Home.
+2. **Log a session (under 10 seconds):** Home → tap service's "Log" → status (Delivered / Partial / Missed) preselected to Delivered, minutes prefilled from the service → Save. Optional date, note, photo.
+3. **Log a school contact:** Timeline → "Add contact" → type (email / call / meeting / other), date, person, short note, optional screenshot → Save.
+4. **See the gap:** Home shows, per service, minutes logged as delivered vs. promised for this month and since the IEP start.
+5. **Export:** Report → pick date range (this month / last month / IEP to date / custom) → preview → Export PDF → share sheet.
+
+## 5. Screens
+
+Navigation: 3 tabs (**Home**, **Timeline**, **Report**) plus Settings from a gear icon on Home. Log session and Add contact open as modal sheets.
+
+| Screen | Contents | Actions |
+|---|---|---|
+| Welcome + consent | What the app does, "data stays on your phone", "not legal advice", sensitive-data consent checkbox | Continue (disabled until checked) → Child setup |
+| Child setup | Child first name (or nickname), IEP start date, IEP end/review date | Next → Services |
+| Services list / editor | List of services; form: name (with presets: Speech, OT, PT, Counseling, Reading, Other), minutes, frequency (per week / per month / per IEP period), provider (optional), setting (optional) | Add, edit, archive service; Done → Home |
+| Home | Child name + IEP dates; one card per service: name, progress bar "X of Y min this month", "Z of W min since IEP start", last logged date; empty state "Add your first service" | Card tap → Timeline filtered to that service; "Log" on card → Log session sheet; gear → Settings |
+| Log session (sheet) | Service, status (Delivered / Partial / Missed), minutes (prefilled; 0 for Missed), date (default today), note, photo | Save, Cancel; Delete when editing |
+| Timeline | All sessions and contacts, newest first, grouped by month; filter chips by service and by type | Tap item → edit sheet; "Add contact" button |
+| Add contact (sheet) | Type, date, person/role, note, screenshot | Save, Cancel; Delete when editing |
+| Report | Date range picker, on-screen summary table per service (promised, logged delivered, logged partial, logged missed), "Not legal advice" notice | Export PDF (paid) → share sheet |
+| Paywall | Free vs. paid comparison, price, Restore purchases, Terms and Privacy links | Subscribe, Restore, Close |
+| Settings | Reminders on/off + day/time, App lock on/off, Backup export/import, Edit child & services, Subscription, Privacy policy, Terms, Not legal advice, Delete all data (double confirm) | As listed |
+
+## 6. Data model (SQLite)
+
+- **Child**: id, name, iepStartDate, iepEndDate, createdAt. (v1 supports one child; table allows more later.)
+- **Service**: id, childId, name, minutesRequired, frequency (`week` | `month` | `iep_period`), provider?, setting?, startDate (default IEP start), endDate?, archived, sortOrder.
+- **Session**: id, serviceId, date, status (`delivered` | `partial` | `missed`), minutes, note?, photoPath?, createdAt, updatedAt.
+- **Contact**: id, childId, date, type (`email` | `call` | `meeting` | `other`), person?, note, attachmentPath?, createdAt, updatedAt.
+- **Settings** (key/value): consentAcceptedAt, reminderEnabled, reminderDay, reminderTime, appLockEnabled, schemaVersion.
+
+**Minute math (pure functions, fully unit tested):**
+- Promised minutes for a date range = minutesRequired prorated to the days of the range that fall inside the service's active dates. Weekly: per full or partial week (prorate by days/7). Monthly: per calendar month (prorate partial months by days in month). Per IEP period: prorate across the whole IEP period.
+- Logged delivered = sum of minutes where status = delivered or partial. Missed sessions are counted and listed, not converted into "owed" time.
+- All dates stored as local `YYYY-MM-DD` strings to avoid time-zone shifts.
+
+**Free vs. paid:** Free = 1 service, unlimited logging, on-screen report. Paid ($7.99/month or $59/year, to confirm) = unlimited services, PDF export, backup export. Logging is never blocked.
+
+## 7. Build order (tasks for the Builder)
+
+Each task is one Builder run. The Bug Tester checks at the end of each milestone. ★ = MVP.
+
+**Milestone 0: Foundation ★**
+1. Create the Expo SDK 58 TypeScript app with Expo Router, ESLint, Prettier, Jest; add tab layout (Home, Timeline, Report) with placeholder screens. Add `npm run lint`, `npm test`, `npm run typecheck`.
+2. Set up SQLite + Drizzle: schema for the 5 tables, migration runner on launch, a small repository layer (create/read/update/delete per table). Unit tests with an in-memory DB.
+3. Write the minute-math module (promised, logged, per range) with thorough unit tests: weekly/monthly/IEP-period, partial months, service starting mid-range, archived services, leap year, empty data.
+   - UI Designer (in parallel with 1–3): `docs/STYLE_GUIDE.md` and theme tokens file.
+
+**Milestone 1: Set up and log ★**
+4. Welcome + consent screen and Child setup; route first-time users here, everyone else to Home.
+5. Services list/editor with presets; add, edit, archive.
+6. Home: service cards with this-month and IEP-to-date progress, empty state.
+7. Log session sheet (fast path: two taps to save), edit and delete.
+
+**Milestone 2: Timeline and contacts ★**
+8. Timeline grouped by month with service/type filters; tap to edit.
+9. Add contact sheet with screenshot attachment; photo/attachment storage helper (copy into app folder, delete file when record deleted).
+
+**Milestone 3: Report ★**
+10. Report screen: range picker + on-screen summary table using the minute-math module.
+11. PDF export: HTML template (cover summary, per-service table, dated timeline of sessions and contacts, optional photo thumbnails, "Not legal advice" footer on every page, generated-on date), share sheet.
+
+**Milestone 4: Trust and launch features ★**
+12. Settings: reminders (local weekly notification), app lock (Face ID on open and on return from background), Delete all data (DB + files, double confirm).
+13. Backup export/import (JSON + attachments zip via share sheet; import validates schema version and asks before replacing).
+14. Paywall with RevenueCat: entitlement check, gates (2nd service, PDF export, backup export), restore purchases. Sandbox-tested.
+15. Final copy pass for neutral wording and "not legal advice" placements (Planner/Docs Writer review list from section 2).
+   - Docs Writer: README, `docs/SETUP.md`, `docs/APP_STORE.md`, privacy policy and Terms drafts for lawyer review.
+   - Bug Tester: full pass on a real iPhone via TestFlight.
+
+**Later (not v1):** Android build; multiple children; AI pre-fill from the IEP PDF; co-parent sharing; Spanish; advocate dashboard. Each item that moves data off the phone needs the lawyer review first.
+
+## 8. Open questions for the owner
+
+- Exact price (proposed $7.99/month, $59/year) and whether to offer a free trial.
+- Talk to ~10 parents in 2–3 Facebook groups before or during Milestone 1 (recommended): validate the 10-second log and the PDF layout.
+- App name and bundle ID (needed before Milestone 4).
+- Apple Developer account ($99/year) and RevenueCat account, in the LLC's name.
+- Lawyer review of privacy policy, Terms and consent text before submission.
+
+## 9. Efficiency notes for the agent team
+
+- Builder tasks are sized to one run each; run UI Designer in parallel with Milestone 0, and Docs Writer in parallel with Milestone 4.
+- Use the Bug Tester once per milestone (not per task), plus whenever the Builder fails the same fix twice.
+- Keep the minute-math module pure and tested first: every screen and the PDF reuse it, so bugs there are caught once.
