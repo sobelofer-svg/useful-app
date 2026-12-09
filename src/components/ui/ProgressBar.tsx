@@ -9,7 +9,9 @@ type Props = { title: string; a11yName: string; logged: number; promised: number
 /** "X of Y min" row with a neutral bar. Never changes color when low; no deficit wording. */
 export function ProgressRow({ title, a11yName, logged, promised }: Props) {
   const { c } = useTheme();
-  if (promised <= 0) {
+  const now = Math.round(logged);
+  const max = Math.round(promised);
+  if (max <= 0) {
     return (
       <View style={styles.row}>
         <Text style={[styles.title, { color: c.text }]}>{title}</Text>
@@ -19,9 +21,7 @@ export function ProgressRow({ title, a11yName, logged, promised }: Props) {
       </View>
     );
   }
-  const now = Math.round(logged);
-  const max = Math.round(promised);
-  const pct = Math.min(logged / promised, 1) * 100;
+  const pct = Math.min(now / max, 1) * 100;
   return (
     <View
       accessible

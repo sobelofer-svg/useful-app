@@ -18,9 +18,12 @@ import {
   type SessionFormValues,
 } from '@/features/sessionForm';
 import { todayYmd } from '@/lib/dates';
-import { toFieldErrors, type FieldErrors } from '@/lib/formErrors';
+import { useDiscardGuard } from '@/lib/useDiscardGuard';
+import { GENERAL_ERROR, toFieldErrors, type FieldErrors } from '@/lib/formErrors';
 import { spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
+
+const RENDERED_FIELDS = ['minutes', 'date', 'status'];
 
 type Props = {
   /** New session: the service to log for. */
@@ -43,18 +46,31 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
   }, [repos]);
   const initial = useMemo<SessionFormValues | null>(() => {
     if (existing) return sessionToForm(existing);
-    const svc = services.find((s) => s.id === serviceId) ?? services[0];
+    // An explicit but unknown (e.g. archived) service is not replaced by another one.
+    const svc = serviceId === undefined ? services[0] : services.find((s) => s.id === serviceId);
     return svc ? newSessionForm(svc, todayYmd()) : null;
   }, [existing, services, serviceId]);
 
   const [values, setValues] = useState<SessionFormValues | null>(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const allowClose = useDiscardGuard(
+    values !== null && initial !== null && isSessionFormDirty(values, initial),
+  );
+  const close = () => {
+    allowClose();
+    onClose();
+  };
 
   if (!values || !initial) {
+    const unknownService = !existing && serviceId !== undefined && services.length > 0;
     return (
       <FormScreen raised>
         <Text style={[styles.title, { color: c.text }]}>Log session</Text>
-        <Text style={[styles.body, { color: c.textSecondary }]}>Add a service first.</Text>
+        <Text style={[styles.body, { color: c.textSecondary }]}>
+          {unknownService
+            ? 'This service could not be found. It may have been archived.'
+            : 'Add a service first.'}
+        </Text>
         <Button label="Close" variant="secondary" onPress={onClose} />
       </FormScreen>
     );
@@ -73,14 +89,6 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
     setErrors({});
   };
 
-  const cancel = () => {
-    if (!isSessionFormDirty(values, initial)) return onClose();
-    Alert.alert('Discard changes?', undefined, [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: onClose },
-    ]);
-  };
-
   const save = () => {
     const found = validateSessionForm(values);
     if (Object.keys(found).length > 0) return setErrors(found);
@@ -89,9 +97,9 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
       if (existing) repos.session.update(existing.id, input);
       else repos.session.create({ ...input, photoPath: null });
     } catch (e) {
-      return setErrors(toFieldErrors(e));
+      return setErrors(toFieldErrors(e, RENDERED_FIELDS));
     }
-    onClose();
+    close();
   };
 
   const remove = () => {
@@ -103,7 +111,7 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
         style: 'destructive',
         onPress: () => {
           repos.session.delete(existing.id);
-          onClose();
+          close();
         },
       },
     ]);
@@ -128,7 +136,7 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Cancel"
-          onPress={cancel}
+          onPress={onClose}
           hitSlop={8}
           style={styles.cancel}
         >
@@ -148,10 +156,14 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
           onChange={(id) => {
             const next = serviceOptions.find((s) => String(s.id) === id);
             if (!next) return;
-            // Re-prefill minutes from the new service unless the session is Missed.
+            // Re-prefill minutes only if they are still the previous service's default
+            // (or the session is Delivered); Missed stays at 0 and typed values are kept.
+            const untouched = values.minutes === String(service?.minutesRequired);
             set({
               serviceId: next.id,
-              minutes: values.status === 'missed' ? '0' : String(next.minutesRequired),
+              ...((values.status === 'delivered' || untouched) && values.status !== 'missed'
+                ? { minutes: String(next.minutesRequired) }
+                : {}),
             });
           }}
         />
@@ -183,6 +195,7 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
         value={values.date}
         onChange={(date) => set({ date })}
         error={errors.date}
+        maximumDate={todayYmd()}
       />
       <TextField
         label="Note (optional)"
@@ -193,6 +206,7 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
         testID="note"
       />
       {errors.status ? <FieldError message={errors.status} /> : null}
+      {errors[GENERAL_ERROR] ? <FieldError message={errors[GENERAL_ERROR]} /> : null}
     </FormScreen>
   );
 }

@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { ProgressRow } from '@/components/ui/ProgressBar';
@@ -24,16 +24,24 @@ export function HomeScreen({ onLog, onOpenService, onAddService }: Props) {
   const [child, setChild] = useState<Child | undefined>();
   const [cards, setCards] = useState<ServiceCardData[]>([]);
 
-  useRefreshOnFocus(
-    useCallback(() => {
-      const ch = repos.child.list()[0];
-      setChild(ch);
-      if (!ch) return setCards([]);
-      setCards(
-        buildServiceCards(ch, repos.service.listByChild(ch.id), repos.session.list(), todayYmd()),
-      );
-    }, [repos]),
-  );
+  const load = useCallback(() => {
+    const ch = repos.child.list()[0];
+    setChild(ch);
+    if (!ch) return setCards([]);
+    setCards(
+      buildServiceCards(ch, repos.service.listByChild(ch.id), repos.session.list(), todayYmd()),
+    );
+  }, [repos]);
+
+  useRefreshOnFocus(load);
+
+  // "Today" and month totals can be stale after the app sat in the background past midnight.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') load();
+    });
+    return () => sub.remove();
+  }, [load]);
 
   if (!child) return <View style={[styles.flex, { backgroundColor: c.background }]} />;
 

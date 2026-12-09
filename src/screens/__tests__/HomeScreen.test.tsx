@@ -1,4 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 
 import { makeRepos } from '@/test/makeRepos';
 import { renderWithRepos, seed } from '@/test/render';
@@ -81,4 +82,30 @@ it('keeps the Log button and progress bars reachable by screen readers', async (
 
   await fireEvent.press(screen.getByRole('button', { name: 'Speech, 30 min per week' }));
   expect(onOpenService).toHaveBeenCalledWith(speech.id);
+});
+
+it('refreshes when the app returns to the foreground', async () => {
+  const repos = makeRepos();
+  const { speech } = seed(repos);
+  let handler: (s: string) => void = () => {};
+  const remove = jest.fn();
+  const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+    _t: string,
+    h: (s: string) => void,
+  ) => {
+    handler = h;
+    return { remove };
+  }) as never);
+  await renderWithRepos(<HomeScreen {...noop} />, repos);
+  expect(screen.queryByText('Last logged Oct 5, 2026')).toBeNull();
+
+  repos.session.create({
+    serviceId: speech.id,
+    date: '2026-10-05',
+    status: 'delivered',
+    minutes: 30,
+  });
+  await act(async () => handler('active'));
+  expect(screen.getByText('Last logged Oct 5, 2026')).toBeTruthy();
+  spy.mockRestore();
 });

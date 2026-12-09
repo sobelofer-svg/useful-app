@@ -34,13 +34,15 @@ export function saveChild(
 ): Child {
   const input = { ...values, name: values.name.trim() };
   if (!existing) return repos.child.create(input);
-  const updated = repos.child.update(existing.id, input) ?? existing;
-  if (input.iepStartDate !== existing.iepStartDate) {
-    for (const s of repos.service.listByChild(existing.id, { includeArchived: true })) {
-      if (s.startDate === existing.iepStartDate && !s.endDate) {
-        repos.service.update(s.id, { startDate: input.iepStartDate });
+  return repos.transaction((tx) => {
+    const updated = tx.child.update(existing.id, input) ?? existing;
+    if (input.iepStartDate !== existing.iepStartDate) {
+      for (const s of tx.service.listByChild(existing.id, { includeArchived: true })) {
+        if (s.startDate === existing.iepStartDate && !s.endDate) {
+          tx.service.update(s.id, { startDate: input.iepStartDate });
+        }
       }
     }
-  }
-  return updated;
+    return updated;
+  });
 }

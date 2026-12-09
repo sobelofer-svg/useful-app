@@ -13,20 +13,24 @@ type Props = {
   value: string; // YYYY-MM-DD
   onChange: (ymd: string) => void;
   error?: string;
+  /** Latest selectable date, YYYY-MM-DD. */
+  maximumDate?: string;
   testID?: string;
 };
 
 /** Native date picker: dialog on Android, inline calendar on iOS. Works in Expo Go. */
-export function DateField({ label, value, onChange, error, testID }: Props) {
+export function DateField({ label, value, onChange, error, maximumDate, testID }: Props) {
   const { c, scheme } = useTheme();
   const [open, setOpen] = useState(false);
   const date = isValidYmd(value) ? fromYmd(value) : new Date();
+  const max = maximumDate && isValidYmd(maximumDate) ? fromYmd(maximumDate) : undefined;
 
   const press = () => {
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({
         value: date,
         mode: 'date',
+        maximumDate: max,
         onValueChange: (_e, d) => onChange(toYmd(d)),
       });
     } else {
@@ -55,9 +59,13 @@ export function DateField({ label, value, onChange, error, testID }: Props) {
           value={date}
           mode="date"
           display="inline"
+          maximumDate={max}
           themeVariant={scheme}
           accentColor={c.primary}
-          onValueChange={(_e, d) => onChange(toYmd(d))}
+          onValueChange={(_e, d) => {
+            onChange(toYmd(d));
+            setOpen(false);
+          }}
         />
       ) : null}
       {error ? <FieldError message={error} /> : null}

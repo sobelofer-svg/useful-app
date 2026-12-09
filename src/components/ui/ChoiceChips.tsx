@@ -31,7 +31,7 @@ export function ChoiceChips<T extends string>({
               key={o.value}
               accessibilityRole="radio"
               accessibilityLabel={o.label}
-              accessibilityState={{ selected }}
+              accessibilityState={{ checked: selected }}
               onPress={() => onChange(o.value)}
               style={[
                 styles.chip,

@@ -3,11 +3,11 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { DateField } from '@/components/ui/DateField';
 import { FormScreen } from '@/components/ui/Screen';
-import { TextField } from '@/components/ui/TextField';
+import { FieldError, TextField } from '@/components/ui/TextField';
 import { useRepos } from '@/db/RepoContext';
 import { saveChild, validateChildForm, type ChildFormValues } from '@/features/childForm';
 import { defaultIepEnd, todayYmd } from '@/lib/dates';
-import { toFieldErrors, type FieldErrors } from '@/lib/formErrors';
+import { GENERAL_ERROR, toFieldErrors, type FieldErrors } from '@/lib/formErrors';
 
 export function ChildSetupScreen({ onDone }: { onDone: () => void }) {
   const repos = useRepos();
@@ -24,6 +24,8 @@ export function ChildSetupScreen({ onDone }: { onDone: () => void }) {
     return { name: '', iepStartDate: today, iepEndDate: defaultIepEnd(today) };
   });
   const [errors, setErrors] = useState<FieldErrors>({});
+  // On first setup the end date follows the start date until the user picks one themselves.
+  const [endEdited, setEndEdited] = useState(false);
 
   const set = (patch: Partial<ChildFormValues>) => {
     setValues((v) => ({ ...v, ...patch }));
@@ -36,7 +38,7 @@ export function ChildSetupScreen({ onDone }: { onDone: () => void }) {
     try {
       saveChild(repos, existing, values);
     } catch (e) {
-      return setErrors(toFieldErrors(e));
+      return setErrors(toFieldErrors(e, ['name', 'iepStartDate', 'iepEndDate']));
     }
     onDone();
   };
@@ -55,15 +57,25 @@ export function ChildSetupScreen({ onDone }: { onDone: () => void }) {
       <DateField
         label="IEP start date"
         value={values.iepStartDate}
-        onChange={(iepStartDate) => set({ iepStartDate })}
+        onChange={(iepStartDate) =>
+          set(
+            existing || endEdited
+              ? { iepStartDate }
+              : { iepStartDate, iepEndDate: defaultIepEnd(iepStartDate) },
+          )
+        }
         error={errors.iepStartDate}
       />
       <DateField
         label="IEP end or review date"
         value={values.iepEndDate}
-        onChange={(iepEndDate) => set({ iepEndDate })}
+        onChange={(iepEndDate) => {
+          setEndEdited(true);
+          set({ iepEndDate });
+        }}
         error={errors.iepEndDate}
       />
+      {errors[GENERAL_ERROR] ? <FieldError message={errors[GENERAL_ERROR]} /> : null}
     </FormScreen>
   );
 }

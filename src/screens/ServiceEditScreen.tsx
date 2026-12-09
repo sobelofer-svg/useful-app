@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { ChoiceChips } from '@/components/ui/ChoiceChips';
 import { FormScreen } from '@/components/ui/Screen';
-import { TextField } from '@/components/ui/TextField';
+import { FieldError, TextField } from '@/components/ui/TextField';
 import { useRepos } from '@/db/RepoContext';
 import {
   FREQUENCY_OPTIONS,
@@ -16,7 +16,7 @@ import {
   validateServiceForm,
   type ServiceFormValues,
 } from '@/features/serviceForm';
-import { toFieldErrors, type FieldErrors } from '@/lib/formErrors';
+import { GENERAL_ERROR, toFieldErrors, type FieldErrors } from '@/lib/formErrors';
 
 const PRESET_OPTIONS = SERVICE_PRESETS.map((p) => ({ value: p, label: p }));
 
@@ -66,7 +66,7 @@ export function ServiceEditScreen({
       if (existing) repos.service.update(existing.id, input);
       else repos.service.create({ ...input, childId: child.id, startDate: child.iepStartDate });
     } catch (e) {
-      return setErrors(toFieldErrors(e));
+      return setErrors(toFieldErrors(e, ['name', 'minutesRequired']));
     }
     onClose();
   };
@@ -139,6 +139,7 @@ export function ServiceEditScreen({
         maxLength={80}
         helper="For example: individual, small group, classroom"
       />
+      {errors[GENERAL_ERROR] ? <FieldError message={errors[GENERAL_ERROR]} /> : null}
     </FormScreen>
   );
 }

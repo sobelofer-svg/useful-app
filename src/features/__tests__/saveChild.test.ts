@@ -47,3 +47,18 @@ it('leaves services alone when only the name or end date changes', () => {
   expect(repos.service.get(speech.id)?.startDate).toBe('2026-09-01');
   expect(repos.child.get(child.id)).toMatchObject({ name: 'Sammy', iepEndDate: '2027-06-30' });
 });
+
+it('commits child and service updates together, and rolls back on failure', () => {
+  const repos = makeRepos();
+  const { child } = seed(repos);
+  expect(() =>
+    repos.transaction((tx) => {
+      tx.child.update(child.id, { name: 'Changed' });
+      throw new Error('boom');
+    }),
+  ).toThrow('boom');
+  expect(repos.child.get(child.id)?.name).toBe('Sam');
+
+  repos.transaction((tx) => tx.child.update(child.id, { name: 'Kept' }));
+  expect(repos.child.get(child.id)?.name).toBe('Kept');
+});
