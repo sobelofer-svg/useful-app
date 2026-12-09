@@ -1,0 +1,321 @@
+import {
+  addDays,
+  daysInclusive,
+  daysInMonth,
+  iepToDateRange,
+  isLeapYear,
+  lastMonthRange,
+  loggedSummary,
+  monthRange,
+  promisedMinutes,
+  summarizeService,
+  summarizeServices,
+  thisMonthRange,
+  toDayNumber,
+  type MinutesService,
+  type MinutesSession,
+} from '../minutes';
+
+// 2026-09-01..2027-08-31 is 365 days.
+const IEP = { iepStartDate: '2026-09-01', iepEndDate: '2027-08-31' };
+// 2027-09-01..2028-08-31 is 366 days (contains Feb 29, 2028).
+const LEAP_IEP = { iepStartDate: '2027-09-01', iepEndDate: '2028-08-31' };
+
+const svc = (over: Partial<MinutesService> = {}): MinutesService => ({
+  minutesRequired: 30,
+  frequency: 'week',
+  startDate: '2026-09-01',
+  ...over,
+});
+const range = (start: string, end: string) => ({ start, end });
+
+describe('date helpers', () => {
+  it('computes day arithmetic across month/year/leap boundaries', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
+    expect(addDays('2027-02-28', 1)).toBe('2027-03-01');
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+    expect(daysInclusive('2026-09-01', '2026-09-01')).toBe(1);
+    expect(daysInclusive('2026-09-02', '2026-09-01')).toBe(0);
+    expect(daysInclusive(IEP.iepStartDate, IEP.iepEndDate)).toBe(365);
+    expect(daysInclusive(LEAP_IEP.iepStartDate, LEAP_IEP.iepEndDate)).toBe(366);
+  });
+
+  it('is not affected by DST transitions', () => {
+    expect(daysInclusive('2026-03-07', '2026-03-09')).toBe(3);
+    expect(daysInclusive('2026-11-01', '2026-11-02')).toBe(2);
+  });
+
+  it('knows leap years and month lengths', () => {
+    expect(isLeapYear(2028)).toBe(true);
+    expect(isLeapYear(2100)).toBe(false);
+    expect(isLeapYear(2000)).toBe(true);
+    expect(daysInMonth(2028, 2)).toBe(29);
+    expect(daysInMonth(2027, 2)).toBe(28);
+    expect(daysInMonth(2026, 9)).toBe(30);
+  });
+
+  it('rejects malformed or impossible dates', () => {
+    expect(() => toDayNumber('2026-9-1')).toThrow();
+    expect(() => toDayNumber('2027-02-29')).toThrow();
+    expect(() => toDayNumber('2026-13-01')).toThrow();
+    expect(() => toDayNumber('')).toThrow();
+  });
+
+  it('builds month and report ranges', () => {
+    expect(monthRange('2028-02-10')).toEqual(range('2028-02-01', '2028-02-29'));
+    expect(thisMonthRange('2026-09-15')).toEqual(range('2026-09-01', '2026-09-30'));
+    expect(lastMonthRange('2026-09-15')).toEqual(range('2026-08-01', '2026-08-31'));
+    expect(lastMonthRange('2027-01-05')).toEqual(range('2026-12-01', '2026-12-31'));
+    expect(lastMonthRange('2028-03-31')).toEqual(range('2028-02-01', '2028-02-29'));
+    expect(iepToDateRange(IEP, '2026-12-09')).toEqual(range('2026-09-01', '2026-12-09'));
+    expect(iepToDateRange(IEP, '2028-01-01')).toEqual(range('2026-09-01', '2027-08-31'));
+  });
+});
+
+describe('promisedMinutes: weekly', () => {
+  it('gives the full amount per 7 days', () => {
+    expect(promisedMinutes(svc(), range('2026-09-07', '2026-09-13'), IEP)).toBe(30);
+    expect(promisedMinutes(svc(), range('2026-09-07', '2026-09-20'), IEP)).toBe(60);
+  });
+
+  it('prorates partial weeks by days/7', () => {
+    expect(promisedMinutes(svc(), range('2026-09-07', '2026-09-09'), IEP)).toBe(12.86);
+    expect(promisedMinutes(svc(), range('2026-09-07', '2026-09-07'), IEP)).toBe(4.29);
+  });
+
+  it('prorates a whole month by day count (30 days)', () => {
+    expect(promisedMinutes(svc(), range('2026-09-01', '2026-09-30'), IEP)).toBe(128.57);
+  });
+
+  it('counts the 29th day of a leap February', () => {
+    expect(
+      promisedMinutes(
+        svc({ startDate: '2028-01-01' }),
+        range('2028-02-01', '2028-02-29'),
+        LEAP_IEP,
+      ),
+    ).toBe(124.29);
+    expect(
+      promisedMinutes(svc({ startDate: '2027-01-01' }), range('2027-02-01', '2027-02-28'), IEP),
+    ).toBe(120);
+  });
+});
+
+describe('promisedMinutes: monthly', () => {
+  const monthly = svc({ frequency: 'month', minutesRequired: 60 });
+
+  it('gives the full amount for a full calendar month', () => {
+    expect(promisedMinutes(monthly, range('2026-09-01', '2026-09-30'), IEP)).toBe(60);
+    expect(promisedMinutes(monthly, range('2026-10-01', '2026-10-31'), IEP)).toBe(60);
+  });
+
+  it('sums several full months', () => {
+    expect(promisedMinutes(monthly, range('2026-09-01', '2026-11-30'), IEP)).toBe(180);
+  });
+
+  it('prorates a partial month by days in that month', () => {
+    expect(promisedMinutes(monthly, range('2026-09-16', '2026-09-30'), IEP)).toBe(30);
+    expect(promisedMinutes(monthly, range('2026-10-01', '2026-10-10'), IEP)).toBe(19.35);
+  });
+
+  it('prorates each month separately when a range spans two months', () => {
+    // 15/30 of 60 + 15/31 of 60
+    expect(promisedMinutes(monthly, range('2026-09-16', '2026-10-15'), IEP)).toBe(59.03);
+  });
+
+  it('uses 29 days for a leap February and 28 otherwise', () => {
+    const m = svc({ frequency: 'month', minutesRequired: 58, startDate: '2027-09-01' });
+    expect(promisedMinutes(m, range('2028-02-01', '2028-02-14'), LEAP_IEP)).toBe(28);
+    expect(promisedMinutes(m, range('2028-02-01', '2028-02-29'), LEAP_IEP)).toBe(58);
+    const m2 = svc({ frequency: 'month', minutesRequired: 58, startDate: '2026-09-01' });
+    expect(promisedMinutes(m2, range('2027-02-01', '2027-02-14'), IEP)).toBe(29);
+  });
+
+  it('handles ranges that cross a year boundary', () => {
+    expect(promisedMinutes(monthly, range('2026-12-01', '2027-01-31'), IEP)).toBe(120);
+  });
+});
+
+describe('promisedMinutes: IEP period', () => {
+  const period = svc({ frequency: 'iep_period', minutesRequired: 365 });
+
+  it('gives the full amount across the whole IEP period', () => {
+    expect(promisedMinutes(period, range('2026-09-01', '2027-08-31'), IEP)).toBe(365);
+  });
+
+  it('prorates by days of the IEP period', () => {
+    expect(promisedMinutes(period, range('2026-09-01', '2026-09-30'), IEP)).toBe(30);
+    expect(promisedMinutes(period, range('2026-09-01', '2026-09-01'), IEP)).toBe(1);
+  });
+
+  it('ignores days outside the IEP period', () => {
+    expect(promisedMinutes(period, range('2026-08-01', '2026-09-30'), IEP)).toBe(30);
+    expect(promisedMinutes(period, range('2027-08-01', '2027-12-31'), IEP)).toBe(31);
+    expect(promisedMinutes(period, range('2025-01-01', '2025-12-31'), IEP)).toBe(0);
+  });
+
+  it('uses 366 days for an IEP period that contains Feb 29', () => {
+    const p = svc({ frequency: 'iep_period', minutesRequired: 366, startDate: '2027-09-01' });
+    expect(promisedMinutes(p, range('2028-02-01', '2028-02-29'), LEAP_IEP)).toBe(29);
+    expect(promisedMinutes(p, range('2027-09-01', '2028-08-31'), LEAP_IEP)).toBe(366);
+  });
+});
+
+describe('promisedMinutes: service dates', () => {
+  it('prorates a service that starts mid-range', () => {
+    // Active 2026-09-16..30 = 15 days.
+    const weekly = svc({ startDate: '2026-09-16' });
+    expect(promisedMinutes(weekly, range('2026-09-01', '2026-09-30'), IEP)).toBe(64.29);
+    const monthly = svc({ frequency: 'month', minutesRequired: 60, startDate: '2026-09-16' });
+    expect(promisedMinutes(monthly, range('2026-09-01', '2026-09-30'), IEP)).toBe(30);
+  });
+
+  it('prorates an IEP-period service that starts mid-period', () => {
+    // 2027-03-02..2027-08-31 = 183 days of 365.
+    const p = svc({ frequency: 'iep_period', minutesRequired: 365, startDate: '2027-03-02' });
+    expect(promisedMinutes(p, range('2026-09-01', '2027-08-31'), IEP)).toBe(183);
+  });
+
+  it('stops at the end date (inclusive)', () => {
+    const weekly = svc({ endDate: '2026-09-14' });
+    expect(promisedMinutes(weekly, range('2026-09-01', '2026-09-30'), IEP)).toBe(60);
+    const monthly = svc({ frequency: 'month', minutesRequired: 60, endDate: '2026-09-15' });
+    expect(promisedMinutes(monthly, range('2026-09-01', '2026-10-31'), IEP)).toBe(30);
+  });
+
+  it('treats null or empty end date as open-ended', () => {
+    expect(promisedMinutes(svc({ endDate: null }), range('2026-09-07', '2026-09-13'), IEP)).toBe(
+      30,
+    );
+    expect(promisedMinutes(svc({ endDate: '' }), range('2026-09-07', '2026-09-13'), IEP)).toBe(30);
+  });
+
+  it('returns 0 when the range is outside the active dates or inverted', () => {
+    expect(promisedMinutes(svc(), range('2026-08-01', '2026-08-31'), IEP)).toBe(0);
+    expect(
+      promisedMinutes(svc({ endDate: '2026-09-30' }), range('2026-10-01', '2026-10-31'), IEP),
+    ).toBe(0);
+    expect(promisedMinutes(svc(), range('2026-09-30', '2026-09-01'), IEP)).toBe(0);
+    expect(
+      promisedMinutes(svc({ minutesRequired: 0 }), range('2026-09-01', '2026-09-30'), IEP),
+    ).toBe(0);
+  });
+
+  it('does not let the archived flag change past promised minutes', () => {
+    const archived = svc({ archived: true });
+    expect(promisedMinutes(archived, range('2026-09-07', '2026-09-13'), IEP)).toBe(30);
+  });
+});
+
+describe('loggedSummary', () => {
+  const s = (date: string, status: MinutesSession['status'], minutes: number): MinutesSession => ({
+    date,
+    status,
+    minutes,
+  });
+
+  it('counts delivered plus partial as logged; missed is counted, not converted', () => {
+    const r = loggedSummary(
+      [
+        s('2026-09-02', 'delivered', 30),
+        s('2026-09-09', 'delivered', 30),
+        s('2026-09-16', 'partial', 15),
+        s('2026-09-23', 'missed', 0),
+        s('2026-09-30', 'missed', 30), // stray minutes on a missed session are ignored
+      ],
+      range('2026-09-01', '2026-09-30'),
+    );
+    expect(r).toEqual({
+      loggedMinutes: 75,
+      deliveredMinutes: 60,
+      partialMinutes: 15,
+      deliveredCount: 2,
+      partialCount: 1,
+      missedCount: 2,
+    });
+  });
+
+  it('includes both range boundaries and excludes dates outside', () => {
+    const r = loggedSummary(
+      [
+        s('2026-08-31', 'delivered', 30),
+        s('2026-09-01', 'delivered', 30),
+        s('2026-09-30', 'delivered', 30),
+        s('2026-10-01', 'delivered', 30),
+      ],
+      range('2026-09-01', '2026-09-30'),
+    );
+    expect(r.loggedMinutes).toBe(60);
+    expect(r.deliveredCount).toBe(2);
+  });
+
+  it('returns zeros for empty data', () => {
+    expect(loggedSummary([], range('2026-09-01', '2026-09-30'))).toEqual({
+      loggedMinutes: 0,
+      deliveredMinutes: 0,
+      partialMinutes: 0,
+      deliveredCount: 0,
+      partialCount: 0,
+      missedCount: 0,
+    });
+  });
+});
+
+describe('summarizeService / summarizeServices', () => {
+  const r = range('2026-09-01', '2026-09-30');
+
+  it('combines promised and logged and exposes no owed/remaining field', () => {
+    const out = summarizeService(
+      svc({ frequency: 'month', minutesRequired: 60 }),
+      [{ date: '2026-09-05', status: 'delivered', minutes: 30 }],
+      r,
+      IEP,
+    );
+    expect(out.promisedMinutes).toBe(60);
+    expect(out.loggedMinutes).toBe(30);
+    expect(Object.keys(out).join(' ')).not.toMatch(/owed|remaining|shortfall|missing/i);
+  });
+
+  it('gives promised 0 and logged 0 for a service with no data in range', () => {
+    const out = summarizeService(svc({ startDate: '2027-01-01' }), [], r, IEP);
+    expect(out).toMatchObject({ promisedMinutes: 0, loggedMinutes: 0, missedCount: 0 });
+  });
+
+  it('matches sessions by serviceId and preserves service order', () => {
+    const a = { ...svc({ frequency: 'month', minutesRequired: 60 }), id: 1 };
+    const b = { ...svc({ frequency: 'month', minutesRequired: 30 }), id: 2 };
+    const out = summarizeServices(
+      [a, b],
+      [
+        { serviceId: 1, date: '2026-09-05', status: 'delivered', minutes: 20 },
+        { serviceId: 2, date: '2026-09-06', status: 'missed', minutes: 0 },
+      ],
+      r,
+      IEP,
+    );
+    expect(out.map((x) => x.service.id)).toEqual([1, 2]);
+    expect(out[0]).toMatchObject({ promisedMinutes: 60, loggedMinutes: 20, missedCount: 0 });
+    expect(out[1]).toMatchObject({ promisedMinutes: 30, loggedMinutes: 0, missedCount: 1 });
+  });
+
+  it('keeps archived services that have data in range and drops those without', () => {
+    const ended = { ...svc({ endDate: '2026-08-31', archived: true }), id: 3 };
+    const archivedActive = { ...svc({ archived: true }), id: 4 };
+    const none = summarizeServices([ended], [], r, IEP);
+    expect(none).toEqual([]);
+    const kept = summarizeServices([archivedActive], [], r, IEP);
+    expect(kept).toHaveLength(1);
+    const withSession = summarizeServices(
+      [ended],
+      [{ serviceId: 3, date: '2026-09-02', status: 'delivered', minutes: 30 }],
+      r,
+      IEP,
+    );
+    expect(withSession[0]).toMatchObject({ promisedMinutes: 0, loggedMinutes: 30 });
+  });
+
+  it('returns an empty list for no services', () => {
+    expect(summarizeServices([], [], r, IEP)).toEqual([]);
+  });
+});
