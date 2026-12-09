@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "de513f5c-7053-490c-ad8c-7347faf42fa0",
+  "id": "503f33a4-a80e-42e4-bcda-67e6cdd49efe",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "child": {
@@ -116,7 +116,16 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "contact_child_date_idx": {
+          "name": "contact_child_date_idx",
+          "columns": [
+            "child_id",
+            "date"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {
         "contact_child_id_child_id_fk": {
           "name": "contact_child_id_child_id_fk",
@@ -134,7 +143,12 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "contact_type_valid": {
+          "name": "contact_type_valid",
+          "value": "\"contact\".\"type\" IN ('email', 'call', 'meeting', 'other')"
+        }
+      }
     },
     "service": {
       "name": "service",
@@ -237,7 +251,16 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "service_minutes_required_positive": {
+          "name": "service_minutes_required_positive",
+          "value": "\"service\".\"minutes_required\" > 0"
+        },
+        "service_frequency_valid": {
+          "name": "service_frequency_valid",
+          "value": "\"service\".\"frequency\" IN ('week', 'month', 'iep_period')"
+        }
+      }
     },
     "session": {
       "name": "session",
@@ -306,7 +329,16 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "session_service_date_idx": {
+          "name": "session_service_date_idx",
+          "columns": [
+            "service_id",
+            "date"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {
         "session_service_id_service_id_fk": {
           "name": "session_service_id_service_id_fk",
@@ -324,7 +356,16 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "session_minutes_non_negative": {
+          "name": "session_minutes_non_negative",
+          "value": "\"session\".\"minutes\" >= 0"
+        },
+        "session_status_valid": {
+          "name": "session_status_valid",
+          "value": "\"session\".\"status\" IN ('delivered', 'partial', 'missed')"
+        }
+      }
     },
     "settings": {
       "name": "settings",

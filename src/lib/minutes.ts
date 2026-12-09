@@ -47,6 +47,8 @@ export interface LoggedSummary {
   partialCount: number;
   /** Number of sessions logged as missed. Their minutes are never converted or summed. */
   missedCount: number;
+  /** Rows skipped because the date, status or minutes were malformed. Surface this in the UI. */
+  invalidCount: number;
 }
 
 export interface ServiceSummary extends LoggedSummary {
@@ -115,8 +117,12 @@ export function lastMonthRange(today: string): DateRange {
   return monthRange(addDays(monthRange(today).start, -1));
 }
 
-/** IEP start through today, or through the IEP end if it has already passed. Empty-safe. */
-export function iepToDateRange(iep: IepPeriod, today: string): DateRange {
+/**
+ * IEP start through today, or through the IEP end if it has already passed. Returns `null`
+ * (an explicit empty marker, never an inverted range) when today is before the IEP start.
+ */
+export function iepToDateRange(iep: IepPeriod, today: string): DateRange | null {
+  if (toDayNumber(today) < toDayNumber(iep.iepStartDate)) return null;
   const end = toDayNumber(today) < toDayNumber(iep.iepEndDate) ? today : iep.iepEndDate;
   return { start: iep.iepStartDate, end };
 }
@@ -138,12 +144,12 @@ const round2 = (n: number) => Math.round(Number((n * 100).toPrecision(15))) / 10
 
 /**
  * Minutes promised for `range`, prorated to the days that fall inside the service's active
- * dates (startDate..endDate, open-ended when endDate is empty).
+ * dates (startDate..endDate, open-ended when endDate is empty) and to the IEP period.
  *
  * - `week`: minutesRequired * activeDays / 7.
  * - `month`: per calendar month, minutesRequired * activeDaysInMonth / daysInThatMonth.
- * - `iep_period`: minutesRequired * activeDays / total days of the IEP period; days outside
- *   the IEP period do not count.
+ * - `iep_period`: minutesRequired * activeDays / total days of the IEP period.
+ * - Days outside the IEP period never count, so promised minutes there are 0.
  *
  * The `archived` flag does not change the math: an archived service still has promised minutes
  * for past ranges (use `endDate` to stop a service). Result is rounded to 2 decimals.
@@ -151,7 +157,10 @@ const round2 = (n: number) => Math.round(Number((n * 100).toPrecision(15))) / 10
 export function promisedMinutes(service: MinutesService, range: DateRange, iep: IepPeriod): number {
   if (service.minutesRequired <= 0) return 0;
   const active: DateRange = { start: service.startDate, end: service.endDate || '9999-12-31' };
-  const window = intersect(range, active);
+  const period: DateRange = { start: iep.iepStartDate, end: iep.iepEndDate };
+  const inActive = intersect(range, active);
+  // Every frequency is clipped to the IEP period: nothing is promised outside it.
+  const window = inActive && intersect(inActive, period);
   if (!window) return 0;
 
   switch (service.frequency) {
@@ -172,11 +181,14 @@ export function promisedMinutes(service: MinutesService, range: DateRange, iep: 
       return round2(total);
     }
     case 'iep_period': {
-      const period: DateRange = { start: iep.iepStartDate, end: iep.iepEndDate };
-      const part = intersect(window, period);
       const total = daysInclusive(period.start, period.end);
-      if (!part || total === 0) return 0;
-      return round2((service.minutesRequired * daysInclusive(part.start, part.end)) / total);
+      if (total === 0) return 0;
+      return round2((service.minutesRequired * daysInclusive(window.start, window.end)) / total);
+    }
+    default: {
+      const unreachable: never = service.frequency;
+      void unreachable;
+      return 0;
     }
   }
 }
@@ -192,11 +204,24 @@ export function loggedSummary(sessions: MinutesSession[], range: DateRange): Log
     deliveredCount: 0,
     partialCount: 0,
     missedCount: 0,
+    invalidCount: 0,
   };
   const lo = toDayNumber(range.start);
   const hi = toDayNumber(range.end);
   for (const s of sessions) {
-    const d = toDayNumber(s.date);
+    let d: number;
+    try {
+      d = toDayNumber(s.date);
+    } catch {
+      out.invalidCount += 1;
+      continue;
+    }
+    const known = s.status === 'delivered' || s.status === 'partial' || s.status === 'missed';
+    const minutesOk = s.status === 'missed' || (Number.isFinite(s.minutes) && s.minutes >= 0);
+    if (!known || !minutesOk) {
+      out.invalidCount += 1;
+      continue;
+    }
     if (d < lo || d > hi) continue;
     if (s.status === 'delivered') {
       out.deliveredCount += 1;
@@ -205,6 +230,7 @@ export function loggedSummary(sessions: MinutesSession[], range: DateRange): Log
       out.partialCount += 1;
       out.partialMinutes += s.minutes;
     } else {
+      // status === 'missed'
       out.missedCount += 1;
     }
   }

@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import path from 'path';
 
-import { createRepositories, type Repositories } from '../repositories';
+import { createRepositories, ValidationError, type Repositories } from '../repositories';
 import * as schema from '../schema';
 import type { Db } from '../types';
 
@@ -142,5 +142,73 @@ describe('cascades', () => {
     expect(repos.service.get(s.id)).toBeUndefined();
     expect(repos.session.list()).toHaveLength(0);
     expect(repos.contact.listByChild(c.id)).toHaveLength(0);
+  });
+});
+
+describe('validation', () => {
+  const bad = (fn: () => unknown) => expect(fn).toThrow(ValidationError);
+
+  it('rejects bad child dates', () => {
+    bad(() =>
+      repos.child.create({ name: 'A', iepStartDate: '2026-13-01', iepEndDate: '2027-01-01' }),
+    );
+    bad(() =>
+      repos.child.create({ name: 'A', iepStartDate: '2027-01-02', iepEndDate: '2027-01-01' }),
+    );
+    const c = makeChild();
+    bad(() => repos.child.update(c.id, { iepEndDate: '2026-08-01' }));
+  });
+
+  it('rejects bad service input', () => {
+    const c = makeChild();
+    bad(() => makeService(c.id, { minutesRequired: 0 }));
+    bad(() => makeService(c.id, { minutesRequired: 1.5 }));
+    bad(() => makeService(c.id, { frequency: 'daily' }));
+    bad(() => makeService(c.id, { startDate: '2026-9-1' }));
+    bad(() => makeService(c.id, { endDate: '2026-08-31' }));
+    const s = makeService(c.id);
+    bad(() => repos.service.update(s.id, { endDate: '2026-01-01' }));
+    bad(() => repos.service.update(s.id, { minutesRequired: -1 }));
+    expect(repos.service.update(s.id, { endDate: '2026-12-01' })?.endDate).toBe('2026-12-01');
+  });
+
+  it('rejects bad session and contact input', () => {
+    const s = makeService(makeChild().id);
+    const ok = { serviceId: s.id, date: '2026-09-02', status: 'delivered' as const, minutes: 30 };
+    bad(() => repos.session.create({ ...ok, minutes: -1 }));
+    bad(() => repos.session.create({ ...ok, minutes: 2.5 }));
+    bad(() => repos.session.create({ ...ok, date: '2026-02-30' }));
+    bad(() => repos.session.create({ ...ok, status: 'nope' as never }));
+    expect(repos.session.create({ ...ok, status: 'missed', minutes: 0 }).minutes).toBe(0);
+    bad(() => repos.contact.create({ childId: 1, date: 'x', type: 'email', note: 'n' }));
+    bad(() =>
+      repos.contact.create({ childId: 1, date: '2026-09-02', type: 'fax' as never, note: 'n' }),
+    );
+  });
+
+  it('enforces CHECK constraints in SQL even when validation is bypassed', () => {
+    const sqlite = new Database(':memory:');
+    const db = drizzle(sqlite, { schema });
+    migrate(db, { migrationsFolder: path.join(__dirname, '../../../drizzle') });
+    sqlite.exec(
+      "INSERT INTO child (name, iep_start_date, iep_end_date, created_at) VALUES ('a','2026-09-01','2027-08-31','t')",
+    );
+    expect(() =>
+      sqlite.exec(
+        "INSERT INTO service (child_id, name, minutes_required, frequency, start_date) VALUES (1,'s',0,'week','2026-09-01')",
+      ),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      sqlite.exec(
+        "INSERT INTO service (child_id, name, minutes_required, frequency, start_date) VALUES (1,'s',5,'daily','2026-09-01')",
+      ),
+    ).toThrow(/CHECK/);
+    const idx = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='index'").all();
+    expect(idx).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'session_service_date_idx' }),
+        expect.objectContaining({ name: 'contact_child_date_idx' }),
+      ]),
+    );
   });
 });

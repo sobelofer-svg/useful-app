@@ -242,6 +242,7 @@ describe('loggedSummary', () => {
       deliveredCount: 2,
       partialCount: 1,
       missedCount: 2,
+      invalidCount: 0,
     });
   });
 
@@ -267,6 +268,7 @@ describe('loggedSummary', () => {
       deliveredCount: 0,
       partialCount: 0,
       missedCount: 0,
+      invalidCount: 0,
     });
   });
 });
@@ -326,5 +328,75 @@ describe('summarizeService / summarizeServices', () => {
 
   it('returns an empty list for no services', () => {
     expect(summarizeServices([], [], r, IEP)).toEqual([]);
+  });
+});
+
+describe('review fixes', () => {
+  it('clips week and month promised minutes to the IEP period', () => {
+    const outside = range('2026-07-01', '2026-08-31');
+    expect(promisedMinutes(svc({ startDate: '2026-01-01' }), outside, IEP)).toBe(0);
+    expect(
+      promisedMinutes(svc({ frequency: 'month', startDate: '2026-01-01' }), outside, IEP),
+    ).toBe(0);
+    // Straddling the IEP start: only 2026-09-01..2026-09-07 counts (7 days of 30 = one week).
+    expect(
+      promisedMinutes(svc({ startDate: '2026-01-01' }), range('2026-08-25', '2026-09-07'), IEP),
+    ).toBe(30);
+    // Month: Sep 16-30 is 15 of 30 days.
+    expect(
+      promisedMinutes(
+        svc({ frequency: 'month', minutesRequired: 60, startDate: '2026-01-01' }),
+        range('2026-08-01', '2026-09-15'),
+        IEP,
+      ),
+    ).toBe(30);
+    expect(
+      promisedMinutes(svc({ startDate: '2026-01-01' }), range('2027-09-01', '2027-09-30'), IEP),
+    ).toBe(0);
+  });
+
+  it('returns 0 for an unknown frequency', () => {
+    const bad = svc({ frequency: 'daily' as never });
+    expect(promisedMinutes(bad, range('2026-09-01', '2026-09-30'), IEP)).toBe(0);
+  });
+
+  it('iepToDateRange returns null before the IEP starts', () => {
+    expect(iepToDateRange(IEP, '2026-08-31')).toBeNull();
+    expect(iepToDateRange(IEP, '2026-09-01')).toEqual(range('2026-09-01', '2026-09-01'));
+  });
+
+  it('loggedSummary skips malformed rows and counts them', () => {
+    const r = range('2026-09-01', '2026-09-30');
+    const out = loggedSummary(
+      [
+        { date: '2026-09-02', status: 'delivered', minutes: 30 },
+        { date: 'garbage', status: 'delivered', minutes: 30 },
+        { date: '2026-02-30', status: 'missed', minutes: 0 },
+        { date: '2026-09-03', status: 'cancelled' as never, minutes: 30 },
+        { date: '2026-09-04', status: 'partial', minutes: -5 },
+        { date: '2026-09-05', status: 'missed', minutes: 0 },
+      ],
+      r,
+    );
+    expect(out).toMatchObject({
+      loggedMinutes: 30,
+      deliveredCount: 1,
+      partialCount: 0,
+      missedCount: 1,
+      invalidCount: 4,
+    });
+  });
+
+  it('summarizeServices does not throw on a bad row and reports invalidCount', () => {
+    const out = summarizeServices(
+      [{ ...svc(), id: 1 }],
+      [
+        { serviceId: 1, date: 'nope', status: 'delivered', minutes: 10 },
+        { serviceId: 1, date: '2026-09-02', status: 'delivered', minutes: 10 },
+      ],
+      range('2026-09-01', '2026-09-30'),
+      IEP,
+    );
+    expect(out[0]).toMatchObject({ loggedMinutes: 10, invalidCount: 1 });
   });
 });

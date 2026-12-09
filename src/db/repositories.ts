@@ -17,6 +17,16 @@ import {
   type Session,
 } from './schema';
 
+import {
+  validateChildDates,
+  validateContactFields,
+  validateServiceDates,
+  validateServiceFields,
+  validateSessionFields,
+} from './validate';
+
+export { ValidationError } from './validate';
+
 const nowIso = () => new Date().toISOString();
 
 export const SETTING_KEYS = [
@@ -32,6 +42,7 @@ export type SettingKey = (typeof SETTING_KEYS)[number];
 export function createRepositories(db: Db) {
   const child = {
     create(input: Omit<NewChild, 'id' | 'createdAt'>): Child {
+      validateChildDates(input.iepStartDate, input.iepEndDate);
       return db
         .insert(children)
         .values({ ...input, createdAt: nowIso() })
@@ -45,6 +56,14 @@ export function createRepositories(db: Db) {
       return db.select().from(children).orderBy(asc(children.id)).all();
     },
     update(id: number, patch: Partial<Omit<NewChild, 'id' | 'createdAt'>>): Child | undefined {
+      if (patch.iepStartDate !== undefined || patch.iepEndDate !== undefined) {
+        const cur = child.get(id);
+        if (!cur) return undefined;
+        validateChildDates(
+          patch.iepStartDate ?? cur.iepStartDate,
+          patch.iepEndDate ?? cur.iepEndDate,
+        );
+      }
       return db.update(children).set(patch).where(eq(children.id, id)).returning().get();
     },
     delete(id: number): void {
@@ -54,6 +73,8 @@ export function createRepositories(db: Db) {
 
   const service = {
     create(input: Omit<NewService, 'id'>): Service {
+      validateServiceFields(input);
+      validateServiceDates(input.startDate, input.endDate);
       return db.insert(services).values(input).returning().get();
     },
     get(id: number): Service | undefined {
@@ -72,6 +93,15 @@ export function createRepositories(db: Db) {
         .all();
     },
     update(id: number, patch: Partial<Omit<NewService, 'id'>>): Service | undefined {
+      validateServiceFields(patch);
+      if (patch.startDate !== undefined || patch.endDate !== undefined) {
+        const cur = service.get(id);
+        if (!cur) return undefined;
+        validateServiceDates(
+          patch.startDate ?? cur.startDate,
+          patch.endDate === undefined ? cur.endDate : patch.endDate,
+        );
+      }
       return db.update(services).set(patch).where(eq(services.id, id)).returning().get();
     },
     setArchived(id: number, archived: boolean): Service | undefined {
@@ -84,6 +114,7 @@ export function createRepositories(db: Db) {
 
   const session = {
     create(input: Omit<NewSession, 'id' | 'createdAt' | 'updatedAt'>): Session {
+      validateSessionFields(input);
       const ts = nowIso();
       return db
         .insert(sessions)
@@ -113,6 +144,7 @@ export function createRepositories(db: Db) {
       id: number,
       patch: Partial<Omit<NewSession, 'id' | 'createdAt' | 'updatedAt'>>,
     ): Session | undefined {
+      validateSessionFields(patch);
       return db
         .update(sessions)
         .set({ ...patch, updatedAt: nowIso() })
@@ -127,6 +159,7 @@ export function createRepositories(db: Db) {
 
   const contact = {
     create(input: Omit<NewContact, 'id' | 'createdAt' | 'updatedAt'>): Contact {
+      validateContactFields(input);
       const ts = nowIso();
       return db
         .insert(contacts)
@@ -149,6 +182,7 @@ export function createRepositories(db: Db) {
       id: number,
       patch: Partial<Omit<NewContact, 'id' | 'createdAt' | 'updatedAt'>>,
     ): Contact | undefined {
+      validateContactFields(patch);
       return db
         .update(contacts)
         .set({ ...patch, updatedAt: nowIso() })
