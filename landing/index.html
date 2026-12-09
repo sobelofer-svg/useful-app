@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IEP Minutes Log (working name): get notified at launch</title>
+<meta name="description" content="A simple phone app for parents to log the IEP services their child receives and compare minutes promised with minutes logged. Join the waitlist.">
+<style>
+  :root{--bg:#f7f7f4;--card:#fff;--ink:#1d2433;--muted:#5b6474;--accent:#2f6f5e;--line:#e3e4df}
+  *{box-sizing:border-box}
+  body{margin:0;font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  main{max-width:640px;margin:0 auto;padding:48px 20px 32px}
+  .tag{display:inline-block;font-size:13px;color:var(--accent);background:#e4efe9;border-radius:999px;padding:4px 12px;margin-bottom:16px}
+  h1{font-size:32px;line-height:1.2;margin:0 0 14px}
+  p.lead{font-size:19px;color:var(--muted);margin:0 0 28px}
+  ul.points{list-style:none;padding:0;margin:0 0 32px}
+  ul.points li{padding:12px 0 12px 32px;border-top:1px solid var(--line);position:relative}
+  ul.points li:before{content:"✓";position:absolute;left:4px;color:var(--accent);font-weight:700}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px}
+  label{display:block;font-weight:600;margin-bottom:6px}
+  input[type=email]{width:100%;font-size:17px;padding:12px 14px;border:1px solid #c9ccc4;border-radius:10px}
+  .check{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:14px;font-size:15px}
+  .check input{margin-top:4px}
+  button{margin-top:18px;width:100%;font-size:17px;font-weight:600;color:#fff;background:var(--accent);border:0;border-radius:10px;padding:13px}
+  button:hover{filter:brightness(1.08)}
+  .small{font-size:14px;color:var(--muted)}
+  .hidden{display:none}
+  h2{font-size:20px;margin:36px 0 8px}
+  footer{max-width:640px;margin:0 auto;padding:8px 20px 40px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <span class="tag">In development · iPhone and Android</span>
+  <h1>Keep your own record of your child's IEP services</h1>
+  <p class="lead">A simple app for parents: log each service session, see minutes promised next to minutes logged, and export a dated PDF to bring to your next IEP meeting.</p>
+
+  <ul class="points">
+    <li>Enter the services and minutes listed in your child's IEP once.</li>
+    <li>Log a session in a few taps, or note one that didn't happen.</li>
+    <li>See promised vs. logged minutes for each service, by week or month.</li>
+    <li>Export a dated PDF summary you can print or share.</li>
+    <li>Your data stays on your phone. No accounts, no ads, no tracking.</li>
+  </ul>
+
+  <div class="card">
+    <form name="waitlist" method="POST" action="/thanks.html" data-netlify="true" netlify-honeypot="company">
+      <input type="hidden" name="form-name" value="waitlist">
+      <p class="hidden"><label>Leave this empty: <input name="company"></label></p>
+      <label for="email">Get notified when the app launches</label>
+      <input id="email" type="email" name="email" required autocomplete="email" placeholder="you@example.com">
+      <label class="check"><input type="checkbox" name="adult" value="yes" required> I'm 18 or older.</label>
+      <label class="check"><input type="checkbox" name="open_to_chat" value="yes"> I'm open to a short call to share feedback (optional).</label>
+      <button type="submit">Join the waitlist</button>
+      <p class="small">We only ask for your email. No child or school information.</p>
+    </form>
+  </div>
+
+  <h2>Privacy</h2>
+  <p class="small">We collect only the email you enter (and whether you ticked the boxes). We use it to tell you when the app launches and, if you said yes, to ask about a short feedback call. We don't sell or share it, and we don't use analytics or ad trackers on this page. Signups are stored by our web host, Netlify. To have your email deleted, write to <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a> and we'll remove it.</p>
+</main>
+<footer>
+  IEP Minutes Log is a working name. This app is a personal record-keeping tool. It is not legal advice and is not affiliated with any school or school district.
+</footer>
+</body>
+</html>
