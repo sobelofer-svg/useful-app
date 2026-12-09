@@ -35,7 +35,8 @@ function extensionOf(uri: string): string {
 /** True only for plain `attachments/<name>` paths, so a bad DB value can never point outside the folder. */
 export function isSafeAttachmentPath(relativePath: string): boolean {
   return (
-    new RegExp(`^${ATTACHMENT_DIR}/[A-Za-z0-9._-]+$`).test(relativePath) &&
+    // The name must start with a letter or digit, so `.` (the folder itself) and hidden files never match.
+    new RegExp(`^${ATTACHMENT_DIR}/[A-Za-z0-9][A-Za-z0-9._-]*$`).test(relativePath) &&
     !relativePath.includes('..')
   );
 }

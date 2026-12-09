@@ -116,3 +116,11 @@ it('shows a not-found state for an unknown contact', async () => {
   expect(screen.getByText(/could not be found/)).toBeTruthy();
   expect(screen.queryByTestId('save')).toBeNull();
 });
+
+it('shows not-found (not "add your child") for a malformed contact id', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  await renderWithRepos(<ContactScreen contactId={Number('abc')} onClose={jest.fn()} />, repos);
+  expect(screen.getByText(/could not be found/)).toBeTruthy();
+  expect(screen.queryByText(/Add your child first/)).toBeNull();
+});

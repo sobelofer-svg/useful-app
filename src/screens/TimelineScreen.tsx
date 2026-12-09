@@ -22,8 +22,13 @@ import { radii, spacing, statusColors, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 type Props = {
-  /** Initial service filter (from a Home card tap). */
+  /** Service filter requested by a Home card tap. */
   serviceId?: number;
+  /**
+   * Changes on every Home card tap (even for the same service), so a repeat tap re-applies the
+   * filter after the parent cleared it.
+   */
+  serviceRequest?: string;
   onAddContact: () => void;
   onOpenSession: (sessionId: number) => void;
   onOpenContact: (contactId: number) => void;
@@ -43,7 +48,13 @@ const CONTACT_ICONS: Record<ContactType, keyof typeof Ionicons.glyphMap> = {
   other: 'chatbubble-outline',
 };
 
-export function TimelineScreen({ serviceId, onAddContact, onOpenSession, onOpenContact }: Props) {
+export function TimelineScreen({
+  serviceId,
+  serviceRequest,
+  onAddContact,
+  onOpenSession,
+  onOpenContact,
+}: Props) {
   const repos = useRepos();
   const { c } = useTheme();
   const [services, setServices] = useState<Service[]>([]);
@@ -59,10 +70,11 @@ export function TimelineScreen({ serviceId, onAddContact, onOpenSession, onOpenC
   }, [repos]);
   useRefreshOnFocus(load);
 
-  // A new service param (another Home card tapped) replaces the current service filter.
-  const [seenParam, setSeenParam] = useState(serviceId);
-  if (seenParam !== serviceId) {
-    setSeenParam(serviceId);
+  // A new Home card tap (another service, or the same one again) replaces the service filter.
+  const request = `${serviceId ?? ''}|${serviceRequest ?? ''}`;
+  const [seenRequest, setSeenRequest] = useState(request);
+  if (seenRequest !== request) {
+    setSeenRequest(request);
     if (serviceId !== undefined) setFilters((f) => ({ ...f, serviceId }));
   }
 

@@ -64,7 +64,7 @@ export function ContactScreen({ contactId, onClose }: Props) {
           Add contact
         </Text>
         <Text style={[styles.body, { color: c.textSecondary }]}>
-          {contactId ? 'This contact could not be found.' : 'Add your child first.'}
+          {contactId !== undefined ? 'This contact could not be found.' : 'Add your child first.'}
         </Text>
         <Button label="Close" variant="secondary" onPress={onClose} />
       </FormScreen>

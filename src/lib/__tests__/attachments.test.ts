@@ -88,6 +88,9 @@ describe('paths', () => {
     expect(isSafeAttachmentPath('../attachments/x.jpg')).toBe(false);
     expect(isSafeAttachmentPath('/etc/passwd')).toBe(false);
     expect(isSafeAttachmentPath('attachments/sub/x.jpg')).toBe(false);
+    expect(isSafeAttachmentPath('attachments/.')).toBe(false);
+    expect(isSafeAttachmentPath('attachments/')).toBe(false);
+    expect(isSafeAttachmentPath('attachments/.hidden')).toBe(false);
   });
 
   it('resolves stored paths to a uri and rejects bad ones', () => {

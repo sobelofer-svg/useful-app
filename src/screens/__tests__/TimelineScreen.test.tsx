@@ -2,6 +2,8 @@ import { fireEvent, screen } from '@testing-library/react-native';
 
 import { makeRepos } from '@/test/makeRepos';
 import { renderWithRepos, seed } from '@/test/render';
+import { RepoProvider } from '@/db/RepoContext';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { TimelineScreen } from '../TimelineScreen';
 
@@ -108,5 +110,38 @@ it('filters by type and shows a no-match state with Clear filters', async () => 
 it('ignores an unknown serviceId', async () => {
   const { repos, s1 } = seedData();
   await renderWithRepos(<TimelineScreen {...handlers()} serviceId={999} />, repos);
+  expect(screen.getByTestId(`row-s${s1.id}`)).toBeTruthy();
+});
+
+it('re-applies the same service filter when the same Home card is tapped again', async () => {
+  const { repos, ot, s1, s2 } = seedData();
+  const h = handlers();
+  const ui = (at: string) => (
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <RepoProvider repos={repos}>
+        <TimelineScreen {...h} serviceId={ot.id} serviceRequest={at} />
+      </RepoProvider>
+    </SafeAreaProvider>
+  );
+  const { rerender } = await renderWithRepos(
+    <TimelineScreen {...h} serviceId={ot.id} serviceRequest="1" />,
+    repos,
+  );
+  await fireEvent.press(screen.getByRole('radio', { name: 'All services' }));
+  expect(screen.getByTestId(`row-s${s1.id}`)).toBeTruthy();
+
+  // Same service, new tap: the filter comes back.
+  await rerender(ui('2'));
+  expect(screen.getByTestId(`row-s${s2.id}`)).toBeTruthy();
+  expect(screen.queryByTestId(`row-s${s1.id}`)).toBeNull();
+
+  // A plain re-render with the same request does not override the user's choice.
+  await fireEvent.press(screen.getByRole('radio', { name: 'All services' }));
+  await rerender(ui('2'));
   expect(screen.getByTestId(`row-s${s1.id}`)).toBeTruthy();
 });
