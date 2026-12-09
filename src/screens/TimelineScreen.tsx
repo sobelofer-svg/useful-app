@@ -1,0 +1,308 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+
+import { Button } from '@/components/ui/Button';
+import { ChoiceChips } from '@/components/ui/ChoiceChips';
+import { useRepos } from '@/db/RepoContext';
+import type { Contact, ContactType, Service, Session } from '@/db/schema';
+import { contactTypeLabel } from '@/features/contactForm';
+import {
+  NO_FILTERS,
+  buildTimelineItems,
+  filterTimeline,
+  groupByMonth,
+  hasActiveFilters,
+  type TimelineItem,
+  type TypeFilter,
+} from '@/features/timelineData';
+import { formatMinutes, formatYmd } from '@/lib/dates';
+import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
+import { radii, spacing, statusColors, typography } from '@/theme/tokens';
+import { useTheme } from '@/theme/useTheme';
+
+type Props = {
+  /** Initial service filter (from a Home card tap). */
+  serviceId?: number;
+  onAddContact: () => void;
+  onOpenSession: (sessionId: number) => void;
+  onOpenContact: (contactId: number) => void;
+};
+
+const ALL = 'all';
+const TYPE_OPTIONS: readonly { value: TypeFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'sessions', label: 'Sessions' },
+  { value: 'contacts', label: 'Contacts' },
+];
+
+const CONTACT_ICONS: Record<ContactType, keyof typeof Ionicons.glyphMap> = {
+  email: 'mail-outline',
+  call: 'call-outline',
+  meeting: 'people-outline',
+  other: 'chatbubble-outline',
+};
+
+export function TimelineScreen({ serviceId, onAddContact, onOpenSession, onOpenContact }: Props) {
+  const repos = useRepos();
+  const { c } = useTheme();
+  const [services, setServices] = useState<Service[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [filters, setFilters] = useState({ ...NO_FILTERS, serviceId: serviceId ?? null });
+
+  const load = useCallback(() => {
+    const child = repos.child.list()[0];
+    setServices(child ? repos.service.listByChild(child.id, { includeArchived: true }) : []);
+    setContacts(child ? repos.contact.listByChild(child.id) : []);
+    setSessions(repos.session.list());
+  }, [repos]);
+  useRefreshOnFocus(load);
+
+  // A new service param (another Home card tapped) replaces the current service filter.
+  const [seenParam, setSeenParam] = useState(serviceId);
+  if (seenParam !== serviceId) {
+    setSeenParam(serviceId);
+    if (serviceId !== undefined) setFilters((f) => ({ ...f, serviceId }));
+  }
+
+  // An unknown service (deleted) is treated as "all services".
+  const activeServiceId =
+    filters.serviceId !== null && services.some((s) => s.id === filters.serviceId)
+      ? filters.serviceId
+      : null;
+  const active = { ...filters, serviceId: activeServiceId };
+
+  const allItems = useMemo(
+    () => buildTimelineItems(sessions, contacts, services),
+    [sessions, contacts, services],
+  );
+  const sections = useMemo(
+    () => groupByMonth(filterTimeline(allItems, active)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allItems, active.serviceId, active.type],
+  );
+
+  const header = (
+    <View style={styles.header}>
+      <Button
+        label="Add contact"
+        accessibilityLabel="Add school contact"
+        onPress={onAddContact}
+        testID="add-contact"
+      />
+      {services.length > 1 || activeServiceId !== null ? (
+        <ChoiceChips
+          label="Service"
+          options={[
+            { value: ALL, label: 'All services' },
+            ...services.map((s) => ({ value: String(s.id), label: s.name })),
+          ]}
+          value={activeServiceId === null ? ALL : String(activeServiceId)}
+          onChange={(v) => setFilters((f) => ({ ...f, serviceId: v === ALL ? null : Number(v) }))}
+        />
+      ) : null}
+      <ChoiceChips
+        label="Show"
+        options={TYPE_OPTIONS}
+        value={active.type}
+        onChange={(type) => setFilters((f) => ({ ...f, type }))}
+      />
+    </View>
+  );
+
+  const empty =
+    allItems.length === 0 ? (
+      <EmptyState
+        title="No sessions logged yet"
+        body="Sessions and school contacts you add will appear here."
+      />
+    ) : (
+      <EmptyState
+        title="Nothing matches these filters"
+        body="Try a different service or type."
+        action={
+          hasActiveFilters(active) ? (
+            <Button
+              label="Clear filters"
+              variant="secondary"
+              onPress={() => setFilters(NO_FILTERS)}
+              testID="clear-filters"
+            />
+          ) : null
+        }
+      />
+    );
+
+  return (
+    <SectionList
+      style={{ backgroundColor: c.background }}
+      contentContainerStyle={styles.content}
+      sections={sections}
+      keyExtractor={(i) => i.key}
+      stickySectionHeadersEnabled={false}
+      ListHeaderComponent={header}
+      ListEmptyComponent={empty}
+      renderSectionHeader={({ section }) => (
+        <Text accessibilityRole="header" style={[styles.month, { color: c.textSecondary }]}>
+          {section.title}
+        </Text>
+      )}
+      renderItem={({ item, index, section }) => (
+        <TimelineRow
+          item={item}
+          first={index === 0}
+          last={index === section.data.length - 1}
+          onPress={() =>
+            item.kind === 'session'
+              ? onOpenSession(item.session.id)
+              : onOpenContact(item.contact.id)
+          }
+        />
+      )}
+    />
+  );
+}
+
+function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
+  const { c } = useTheme();
+  return (
+    <View style={styles.empty}>
+      <Ionicons name="list-outline" size={48} color={c.textSecondary} />
+      <Text style={[styles.emptyTitle, { color: c.text }]}>{title}</Text>
+      <Text style={[styles.emptyBody, { color: c.textSecondary }]}>{body}</Text>
+      {action}
+    </View>
+  );
+}
+
+function TimelineRow({
+  item,
+  first,
+  last,
+  onPress,
+}: {
+  item: TimelineItem;
+  first: boolean;
+  last: boolean;
+  onPress: () => void;
+}) {
+  const { c, scheme } = useTheme();
+  const shape = {
+    backgroundColor: c.surface,
+    borderColor: c.border,
+    borderTopLeftRadius: first ? radii.lg : 0,
+    borderTopRightRadius: first ? radii.lg : 0,
+    borderBottomLeftRadius: last ? radii.lg : 0,
+    borderBottomRightRadius: last ? radii.lg : 0,
+    borderTopWidth: first ? 1 : 0,
+    borderBottomWidth: 1,
+  };
+
+  if (item.kind === 'session') {
+    const { session, serviceName } = item;
+    const status = statusColors[scheme][session.status];
+    const minutes = `${formatMinutes(session.minutes)} min`;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${serviceName}, ${formatYmd(item.date)}, ${minutes}, Status: ${status.label}${session.photoPath ? ', has photo' : ''}`}
+        accessibilityHint="Opens this session to edit"
+        onPress={onPress}
+        style={[styles.row, shape]}
+        testID={`row-${item.key}`}
+      >
+        <View style={styles.flex}>
+          <Text style={[styles.rowTitle, { color: c.text }]}>{serviceName}</Text>
+          <Text style={[styles.rowSub, { color: c.textSecondary }]}>
+            {formatYmd(item.date)} · {minutes}
+          </Text>
+          {session.note ? (
+            <Text numberOfLines={2} style={[styles.rowSub, { color: c.textSecondary }]}>
+              {session.note}
+            </Text>
+          ) : null}
+        </View>
+        {session.photoPath ? (
+          <Ionicons name="attach-outline" size={20} color={c.textSecondary} />
+        ) : null}
+        <View style={[styles.badge, { backgroundColor: status.bg }]}>
+          <Ionicons
+            name={status.icon as keyof typeof Ionicons.glyphMap}
+            size={16}
+            color={status.fg}
+          />
+          <Text maxFontSizeMultiplier={1.3} style={[styles.badgeText, { color: status.fg }]}>
+            {status.label}
+          </Text>
+        </View>
+      </Pressable>
+    );
+  }
+
+  const { contact } = item;
+  const type = contactTypeLabel(contact.type);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${type} contact, ${formatYmd(item.date)}${contact.person ? `, ${contact.person}` : ''}, ${contact.note}${contact.attachmentPath ? ', has attachment' : ''}`}
+      accessibilityHint="Opens this contact to edit"
+      onPress={onPress}
+      style={[styles.row, shape]}
+      testID={`row-${item.key}`}
+    >
+      <Ionicons name={CONTACT_ICONS[contact.type]} size={24} color={c.textSecondary} />
+      <View style={styles.flex}>
+        <Text style={[styles.rowTitle, { color: c.text }]}>{type} contact</Text>
+        <Text style={[styles.rowSub, { color: c.textSecondary }]}>
+          {formatYmd(item.date)}
+          {contact.person ? ` · ${contact.person}` : ''}
+        </Text>
+        <Text numberOfLines={2} style={[styles.rowSub, { color: c.textSecondary }]}>
+          {contact.note}
+        </Text>
+      </View>
+      {contact.attachmentPath ? (
+        <Ionicons name="attach-outline" size={20} color={c.textSecondary} />
+      ) : null}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  content: { padding: spacing.lg, flexGrow: 1 },
+  header: { gap: spacing.md, marginBottom: spacing.sm },
+  month: { ...typography.footnote, marginTop: spacing.lg, marginBottom: spacing.sm },
+  row: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+  },
+  rowTitle: { ...typography.headline },
+  rowSub: { ...typography.subhead },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.sm,
+  },
+  badgeText: { ...typography.caption },
+  empty: {
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.xxl,
+    maxWidth: 320,
+    alignSelf: 'center',
+    width: '100%',
+  },
+  emptyTitle: { ...typography.title2, textAlign: 'center' },
+  emptyBody: { ...typography.body, textAlign: 'center' },
+});
