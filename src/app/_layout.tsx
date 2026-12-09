@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import migrations from '../../drizzle/migrations';
 import { db } from '@/db/client';
+import { AppLockGate } from '@/components/AppLockGate';
 import { RepoProvider } from '@/db/RepoContext';
 import { createRepositories } from '@/db/repositories';
 import { clearOldReports } from '@/features/exportReport';
@@ -35,16 +36,18 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <RepoProvider repos={repos}>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
-          <Stack.Screen name="child-setup" options={{ headerShown: true, title: 'Your child' }} />
-          <Stack.Screen name="services" options={{ headerShown: true, title: 'Services' }} />
-          <Stack.Screen name="service-edit" options={{ headerShown: true, title: 'Service' }} />
-          <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
-          <Stack.Screen name="log-session" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="contact" options={{ presentation: 'modal' }} />
-        </Stack>
+        <AppLockGate>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
+            <Stack.Screen name="child-setup" options={{ headerShown: true, title: 'Your child' }} />
+            <Stack.Screen name="services" options={{ headerShown: true, title: 'Services' }} />
+            <Stack.Screen name="service-edit" options={{ headerShown: true, title: 'Service' }} />
+            <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
+            <Stack.Screen name="log-session" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="contact" options={{ presentation: 'modal' }} />
+          </Stack>
+        </AppLockGate>
       </RepoProvider>
     </SafeAreaProvider>
   );
