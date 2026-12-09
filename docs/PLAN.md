@@ -16,24 +16,24 @@ A parent logs the IEP services their child receives (speech, OT, etc.) and expor
 - **Neutral wording.** E.g. "Session not logged as delivered", never "school failed" or similar. No AI-written text in v1.
 - **"Not legal advice"** shown on the Report screen, in Settings, and in the footer of every PDF page.
 - **No audio recording** in v1.
-- **Lock and delete.** Optional Face ID / passcode lock; one-tap "Delete all data" in Settings.
+- **Lock and delete.** Optional biometric / passcode lock; one-tap "Delete all data" in Settings.
 - **Consent screen** on first launch: the app stores sensitive information about your child on this phone.
 
 ## 3. Stack (decided)
 
 | Need | Choice | Why |
 |---|---|---|
-| App framework | Expo (React Native) SDK 58 + TypeScript, Expo Router | One codebase; ship iOS first, Android later with little extra work |
-| Platform for v1 | **iOS only** | Research recommendation; App Store subscriptions; parent audience skews iPhone |
+| App framework | Expo (React Native) SDK 58 + TypeScript, Expo Router | One codebase builds both iOS and Android |
+| Platform for v1 | **iOS + Android from day one** (iOS is the primary launch target, or launch both together) | Most US parents use iPhones, but Android is nearly free with Expo. Test on Android devices while the Apple account is being set up |
 | Local database | `expo-sqlite` + Drizzle ORM (with migrations) | Real relational data (services → sessions), easy date-range queries |
 | Photos/attachments | `expo-image-picker`, files copied into the app's document folder | Stays on device |
 | PDF | `expo-print` (HTML → PDF) + `expo-sharing` | No server needed |
 | Reminders | `expo-notifications` (local only, no push server) | Weekly "log this week's sessions" nudge |
-| App lock | `expo-local-authentication` | Face ID / passcode |
-| Payments | RevenueCat (`react-native-purchases`) over App Store subscriptions | Fastest correct paywall; sees purchase data only, never app content. Note in privacy policy |
-| Backup | Device iCloud backup covers the app's files automatically; plus "Export backup file" / "Import backup file" (JSON + photos zip) via share sheet | No server of ours |
+| App lock | `expo-local-authentication` | Face ID / fingerprint / device passcode |
+| Payments | RevenueCat (`react-native-purchases`) over App Store and Google Play subscriptions | Fastest correct paywall; sees purchase data only, never app content. Note in privacy policy |
+| Backup | Device backup (iCloud on iOS, Android Auto Backup) covers the app's files; plus "Export backup file" / "Import backup file" (JSON + photos zip) via share sheet | No server of ours |
 | Tests | Jest + React Native Testing Library; unit tests for all date/minute math | The numbers are the product, so they must be right |
-| Builds | EAS Build + EAS Submit | Standard Expo path to TestFlight |
+| Builds | EAS Build + EAS Submit for both stores | TestFlight on iOS; Play Console internal/closed testing on Android |
 
 ## 4. Core user flows
 
@@ -105,16 +105,17 @@ Each task is one Builder run. The Bug Tester checks at the end of each milestone
 14. Paywall with RevenueCat: entitlement check, gates (2nd service, PDF export, backup export), restore purchases. Sandbox-tested.
 15. Final copy pass for neutral wording and "not legal advice" placements (Planner/Docs Writer review list from section 2).
    - Docs Writer: README, `docs/SETUP.md`, `docs/APP_STORE.md`, privacy policy and Terms drafts for lawyer review.
-   - Bug Tester: full pass on a real iPhone via TestFlight.
+   - Bug Tester: full pass on a real iPhone (TestFlight) and a real Android phone (Play internal testing). Check both platforms at every milestone, not only at the end.
 
-**Later (not v1):** Android build; multiple children; AI pre-fill from the IEP PDF; co-parent sharing; Spanish; advocate dashboard. Each item that moves data off the phone needs the lawyer review first.
+**Later (not v1):** multiple children; AI pre-fill from the IEP PDF; co-parent sharing; Spanish; advocate dashboard. Each item that moves data off the phone needs the lawyer review first.
 
 ## 8. Open questions for the owner
 
 - Exact price (proposed $7.99/month, $59/year) and whether to offer a free trial.
 - Talk to ~10 parents in 2–3 Facebook groups before or during Milestone 1 (recommended): validate the 10-second log and the PDF layout.
 - App name and bundle ID (needed before Milestone 4).
-- Apple Developer account ($99/year) and RevenueCat account, in the LLC's name.
+- Apple Developer account ($99/year), Google Play Console account ($25 once) and RevenueCat account, in the LLC's name.
+- **Google Play closed test:** new *personal* Play accounts must run a closed test with at least 12 testers for 14 days in a row before going public. Start recruiting testers (e.g. from the parent groups) by Milestone 3 so the 14 days run during Milestone 4. An *organization* account (LLC with a D-U-N-S number) may avoid this; check when creating the account.
 - Lawyer review of privacy policy, Terms and consent text before submission.
 
 ## 9. Efficiency notes for the agent team
