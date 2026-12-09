@@ -1,0 +1,187 @@
+import { NOT_LEGAL_ADVICE_BODY } from '@/components/NotLegalAdvice';
+import { formatMinutes, formatYmd } from '@/lib/dates';
+
+import { invalidNote, type ReportData, type ReportEntry } from './reportData';
+
+/**
+ * Pure HTML builder for the PDF report. No I/O: photos arrive as ready-made data URIs.
+ *
+ * Footer on every page ("Not legal advice" + generated-on date):
+ * - The footer is a `position: fixed; bottom: 0` element. Both print engines repeat fixed
+ *   elements on every page: WKWebView (iOS, via expo-print) and Chromium (Android WebView).
+ * - Space for it is reserved by a `<tfoot>` spacer on a wrapping table. `table-footer-group`
+ *   repeats at the bottom of every printed page in WebKit and Chromium, so body text never
+ *   runs under the footer. A bare `@page` bottom margin would not do this, because fixed
+ *   elements are laid out inside the page area, not in the margin.
+ * - Page margins: expo-print has a `margins` option on iOS only, and on Android margins come
+ *   from `@page`. So `atPageMargin` is true for Android (emit `@page { margin }`) and false for
+ *   iOS (margins passed to printToFileAsync instead), which avoids doubling them.
+ */
+
+export type ReportHtmlInput = {
+  data: ReportData;
+  /** `YYYY-MM-DD` the report was generated. */
+  generatedOn: string;
+  /** Data URIs keyed by `ReportEntry.key`. Empty or omitted when photos are not included. */
+  photos?: Record<string, string>;
+  /** Number of photos left out (too large or unreadable); stated neutrally in the report. */
+  photosOmitted?: number;
+  /** Emit an `@page` margin (Android). On iOS pass margins to printToFileAsync instead. */
+  atPageMargin?: boolean;
+};
+
+export const PAGE_MARGIN_PX = 40;
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Escaped text with line breaks kept. */
+const text = (value: string) => escapeHtml(value).replace(/\r?\n/g, '<br>');
+
+const SAFE_DATA_URI = /^data:image\/(jpeg|png|gif|webp);base64,[A-Za-z0-9+/=]+$/;
+
+const STATUS_LABEL = {
+  delivered: 'Delivered',
+  partial: 'Partial',
+  missed: 'Session not logged as delivered',
+} as const;
+
+export const footerText = (generatedOn: string) =>
+  `Not legal advice. Generated on ${formatYmd(generatedOn)}.`;
+
+const CSS = (atPageMargin: boolean) => `
+${atPageMargin ? `@page { margin: ${PAGE_MARGIN_PX}px; }` : '@page { margin: 0; }'}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: -apple-system, Roboto, Helvetica, Arial, sans-serif; font-size: 11pt; line-height: 1.4; color: #14202B; }
+h1 { font-size: 22pt; margin: 0 0 4pt; }
+h2 { font-size: 14pt; margin: 20pt 0 8pt; break-after: avoid; page-break-after: avoid; }
+p { margin: 0 0 6pt; }
+.muted { color: #4A5866; }
+table.data { width: 100%; border-collapse: collapse; }
+table.data th, table.data td { border: 1px solid #D9DEE5; padding: 5pt 6pt; text-align: left; vertical-align: top; font-size: 10pt; }
+table.data th { background: #F6F7F9; }
+table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+.facts td { border: 0; padding: 2pt 12pt 2pt 0; font-size: 11pt; }
+.entry-photo { display: block; max-width: 140px; max-height: 140px; margin-top: 4pt; border: 1px solid #D9DEE5; }
+.note { margin-top: 3pt; }
+table.frame { width: 100%; border-collapse: collapse; }
+table.frame > tbody > tr, table.frame > tfoot > tr { break-inside: auto; page-break-inside: auto; }
+table.frame td { padding: 0; border: 0; }
+tfoot { display: table-footer-group; }
+.footer-spacer { height: 34pt; }
+.footer { position: fixed; bottom: 0; left: 0; right: 0; height: 28pt; border-top: 1px solid #D9DEE5; padding-top: 6pt; font-size: 9pt; color: #4A5866; background: #FFFFFF; }
+`;
+
+function summaryTable(data: ReportData): string {
+  if (data.rows.length === 0) return '<p class="muted">No services are set up.</p>';
+  const body = data.rows
+    .map(
+      (r) => `<tr>
+<td>${text(r.serviceName)}</td>
+<td class="num">${formatMinutes(r.promisedMinutes)} min</td>
+<td class="num">${formatMinutes(r.deliveredMinutes)} min (${r.deliveredCount})</td>
+<td class="num">${formatMinutes(r.partialMinutes)} min (${r.partialCount})</td>
+<td class="num">${r.missedCount}</td>
+</tr>`,
+    )
+    .join('\n');
+  return `<table class="data">
+<thead><tr><th>Service</th><th class="num">Minutes promised</th><th class="num">Logged as delivered (sessions)</th><th class="num">Logged as partial (sessions)</th><th class="num">Sessions not logged as delivered</th></tr></thead>
+<tbody>
+${body}
+</tbody>
+</table>`;
+}
+
+function entryRow(e: ReportEntry, input: ReportHtmlInput): string {
+  const photo = input.photos?.[e.key];
+  const img =
+    photo && SAFE_DATA_URI.test(photo)
+      ? `<img class="entry-photo" alt="Attached photo" src="${photo}">`
+      : input.photos && e.photoPath
+        ? '<div class="muted">Photo attached (not shown)</div>'
+        : '';
+  const note = e.note ? `<div class="note">${text(e.note)}</div>` : '';
+  if (e.kind === 'session') {
+    const minutes = e.status === 'missed' ? '' : `${formatMinutes(e.minutes)} min`;
+    return `<tr>
+<td class="num">${escapeHtml(formatYmd(e.date))}</td>
+<td>Session: ${text(e.serviceName)}</td>
+<td>${STATUS_LABEL[e.status]}${minutes ? `, ${minutes}` : ''}${note}${img}</td>
+</tr>`;
+  }
+  const person = e.person ? `, ${text(e.person)}` : '';
+  return `<tr>
+<td class="num">${escapeHtml(formatYmd(e.date))}</td>
+<td>Contact: ${escapeHtml(e.typeLabel)}${person}</td>
+<td>${note}${img}</td>
+</tr>`;
+}
+
+function timelineSection(input: ReportHtmlInput): string {
+  const { data } = input;
+  if (data.entries.length === 0) {
+    return '<p class="muted">No sessions or contacts were logged in this date range.</p>';
+  }
+  return `<table class="data">
+<thead><tr><th>Date</th><th>Entry</th><th>Details</th></tr></thead>
+<tbody>
+${data.entries.map((e) => entryRow(e, input)).join('\n')}
+</tbody>
+</table>`;
+}
+
+/** Complete HTML document for expo-print. All user-entered text is HTML-escaped. */
+export function buildReportHtml(input: ReportHtmlInput): string {
+  const { data, generatedOn } = input;
+  const omitted = input.photosOmitted ?? 0;
+  const notes: string[] = [];
+  if (data.invalidCount > 0) notes.push(invalidNote(data.invalidCount));
+  if (omitted > 0) {
+    notes.push(
+      `${omitted} ${omitted === 1 ? 'photo was' : 'photos were'} not included in this file.`,
+    );
+  }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IEP services report</title>
+<style>${CSS(input.atPageMargin ?? false)}</style>
+</head>
+<body>
+<div class="footer">${escapeHtml(footerText(generatedOn))}</div>
+<table class="frame">
+<tbody><tr><td>
+<h1>IEP services report</h1>
+<table class="facts">
+<tr><td class="muted">Child</td><td>${text(data.childName)}</td></tr>
+<tr><td class="muted">IEP dates</td><td>${escapeHtml(formatYmd(data.iepStartDate))} to ${escapeHtml(formatYmd(data.iepEndDate))}</td></tr>
+<tr><td class="muted">Report range</td><td>${escapeHtml(formatYmd(data.range.start))} to ${escapeHtml(formatYmd(data.range.end))}</td></tr>
+<tr><td class="muted">Generated on</td><td>${escapeHtml(formatYmd(generatedOn))}</td></tr>
+</table>
+<p class="muted" style="margin-top:8pt">${escapeHtml(NOT_LEGAL_ADVICE_BODY)} Minutes are entered by a parent.</p>
+${notes.map((n) => `<p class="muted">${escapeHtml(n)}</p>`).join('\n')}
+
+<h2>Minutes promised and logged</h2>
+${summaryTable(data)}
+
+<h2>Dated sessions and contacts</h2>
+${timelineSection(input)}
+</td></tr></tbody>
+<tfoot><tr><td><div class="footer-spacer"></div></td></tr></tfoot>
+</table>
+</body>
+</html>
+`;
+}

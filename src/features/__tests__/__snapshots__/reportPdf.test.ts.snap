@@ -1,0 +1,97 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`buildReportHtml matches the stored structure 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IEP services report</title>
+<style>
+@page { margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: -apple-system, Roboto, Helvetica, Arial, sans-serif; font-size: 11pt; line-height: 1.4; color: #14202B; }
+h1 { font-size: 22pt; margin: 0 0 4pt; }
+h2 { font-size: 14pt; margin: 20pt 0 8pt; break-after: avoid; page-break-after: avoid; }
+p { margin: 0 0 6pt; }
+.muted { color: #4A5866; }
+table.data { width: 100%; border-collapse: collapse; }
+table.data th, table.data td { border: 1px solid #D9DEE5; padding: 5pt 6pt; text-align: left; vertical-align: top; font-size: 10pt; }
+table.data th { background: #F6F7F9; }
+table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+.facts td { border: 0; padding: 2pt 12pt 2pt 0; font-size: 11pt; }
+.entry-photo { display: block; max-width: 140px; max-height: 140px; margin-top: 4pt; border: 1px solid #D9DEE5; }
+.note { margin-top: 3pt; }
+table.frame { width: 100%; border-collapse: collapse; }
+table.frame > tbody > tr, table.frame > tfoot > tr { break-inside: auto; page-break-inside: auto; }
+table.frame td { padding: 0; border: 0; }
+tfoot { display: table-footer-group; }
+.footer-spacer { height: 34pt; }
+.footer { position: fixed; bottom: 0; left: 0; right: 0; height: 28pt; border-top: 1px solid #D9DEE5; padding-top: 6pt; font-size: 9pt; color: #4A5866; background: #FFFFFF; }
+</style>
+</head>
+<body>
+<div class="footer">Not legal advice. Generated on Dec 9, 2026.</div>
+<table class="frame">
+<tbody><tr><td>
+<h1>IEP services report</h1>
+<table class="facts">
+<tr><td class="muted">Child</td><td>Sam &lt;b&gt;&quot;Q&quot;&lt;/b&gt; &amp; Co</td></tr>
+<tr><td class="muted">IEP dates</td><td>Sep 1, 2026 to Aug 31, 2027</td></tr>
+<tr><td class="muted">Report range</td><td>Sep 1, 2026 to Dec 9, 2026</td></tr>
+<tr><td class="muted">Generated on</td><td>Dec 9, 2026</td></tr>
+</table>
+<p class="muted" style="margin-top:8pt">This app records minutes promised and minutes logged. It does not interpret your IEP or tell you what to do. Minutes are entered by a parent.</p>
+<p class="muted">2 entries could not be read and were left out.</p>
+
+<h2>Minutes promised and logged</h2>
+<table class="data">
+<thead><tr><th>Service</th><th class="num">Minutes promised</th><th class="num">Logged as delivered (sessions)</th><th class="num">Logged as partial (sessions)</th><th class="num">Sessions not logged as delivered</th></tr></thead>
+<tbody>
+<tr>
+<td>Speech &lt;script&gt;alert(1)&lt;/script&gt;</td>
+<td class="num">1,081 min</td>
+<td class="num">690 min (23)</td>
+<td class="num">45 min (3)</td>
+<td class="num">4</td>
+</tr>
+<tr>
+<td>Occupational therapy</td>
+<td class="num">480 min</td>
+<td class="num">300 min (10)</td>
+<td class="num">0 min (0)</td>
+<td class="num">1</td>
+</tr>
+</tbody>
+</table>
+
+<h2>Dated sessions and contacts</h2>
+<table class="data">
+<thead><tr><th>Date</th><th>Entry</th><th>Details</th></tr></thead>
+<tbody>
+<tr>
+<td class="num">Sep 8, 2026</td>
+<td>Session: Speech &lt;script&gt;alert(1)&lt;/script&gt;</td>
+<td>Delivered, 30 min<div class="note">Worked on &quot;r&quot; sounds<br>Second line &lt;i&gt;x&lt;/i&gt;</div><img class="entry-photo" alt="Attached photo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="></td>
+</tr>
+<tr>
+<td class="num">Sep 15, 2026</td>
+<td>Session: Occupational therapy</td>
+<td>Session not logged as delivered</td>
+</tr>
+<tr>
+<td class="num">Sep 20, 2026</td>
+<td>Contact: Email, Ms. O&#39;Neil &amp; team</td>
+<td><div class="note">Asked when make-up sessions could be scheduled.</div><div class="muted">Photo attached (not shown)</div></td>
+</tr>
+</tbody>
+</table>
+</td></tr></tbody>
+<tfoot><tr><td><div class="footer-spacer"></div></td></tr></tfoot>
+</table>
+</body>
+</html>
+"
+`;
