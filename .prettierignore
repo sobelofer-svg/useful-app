@@ -1,0 +1,7 @@
+node_modules
+.expo
+dist
+drizzle
+docs
+.claude
+package-lock.json
