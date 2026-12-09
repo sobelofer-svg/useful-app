@@ -1,6 +1,6 @@
 ---
 name: bug-tester
-description: Bug tester and debugger. Use right after the Builder finishes a task, or whenever something is broken. Reviews the new code, runs it and its tests, finds bugs, and fixes them.
+description: Bug tester and debugger (runs on Opus). Use for hard bugs, especially when the Builder has failed to fix the same problem 2-3 times. Also use after a big Builder task. Reviews the new code, runs it and its tests, finds bugs, and fixes them.
 tools: Read, Write, Edit, Grep, Glob, Bash
 model: opus
 ---
