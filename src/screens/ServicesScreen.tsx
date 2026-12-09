@@ -1,0 +1,86 @@
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { Button } from '@/components/ui/Button';
+import { FormScreen } from '@/components/ui/Screen';
+import { useRepos } from '@/db/RepoContext';
+import type { Service } from '@/db/schema';
+import { frequencyLabel } from '@/features/serviceForm';
+import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
+import { radii, spacing, touchTarget, typography } from '@/theme/tokens';
+import { useTheme } from '@/theme/useTheme';
+
+export function ServicesScreen({
+  onEdit,
+  onAdd,
+  onDone,
+}: {
+  onEdit: (id: number) => void;
+  onAdd: () => void;
+  onDone: () => void;
+}) {
+  const repos = useRepos();
+  const { c } = useTheme();
+  const [list, setList] = useState<Service[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  useRefreshOnFocus(
+    useCallback(() => {
+      const child = repos.child.list()[0];
+      setList(child ? repos.service.listByChild(child.id) : []);
+      setLoaded(true);
+    }, [repos]),
+  );
+
+  return (
+    <FormScreen
+      footer={
+        <>
+          <Button label="Add service" variant="secondary" onPress={onAdd} testID="add-service" />
+          <Button label="Done" onPress={onDone} testID="done" />
+        </>
+      }
+    >
+      {loaded && list.length === 0 ? (
+        <Text style={[styles.empty, { color: c.textSecondary }]}>
+          No services yet. Add each service from the IEP, such as Speech or OT.
+        </Text>
+      ) : null}
+      {list.map((s) => (
+        <Pressable
+          key={s.id}
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${s.name}, ${s.minutesRequired} minutes ${frequencyLabel(s.frequency)}`}
+          onPress={() => onEdit(s.id)}
+          style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}
+        >
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: c.text }]}>{s.name}</Text>
+            <Text style={[styles.rowSub, { color: c.textSecondary }]}>
+              {s.minutesRequired} min {frequencyLabel(s.frequency)}
+              {s.provider ? ` · ${s.provider}` : ''}
+            </Text>
+          </View>
+          <Text style={{ color: c.textSecondary, ...typography.headline }}>{'›'}</Text>
+        </Pressable>
+      ))}
+    </FormScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  title: { ...typography.title1 },
+  empty: { ...typography.body },
+  row: {
+    minHeight: 64,
+    borderWidth: 1,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  rowText: { flex: 1, minHeight: touchTarget.min, justifyContent: 'center' },
+  rowTitle: { ...typography.headline },
+  rowSub: { ...typography.subhead },
+});
