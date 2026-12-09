@@ -227,7 +227,31 @@ function buildRepositories(db: Db) {
     },
   };
 
-  return { child, service, session, contact, setting };
+  /** Bulk restore used by backup import. Call inside `repos.transaction` so it is all-or-nothing. */
+  const backup = {
+    /** Deletes every child, service, session and contact, then inserts the given rows with their ids. */
+    replaceAll(rows: {
+      children: Child[];
+      services: Service[];
+      sessions: Session[];
+      contacts: Contact[];
+    }): void {
+      db.delete(sessions).run();
+      db.delete(contacts).run();
+      db.delete(services).run();
+      db.delete(children).run();
+      // Small batches keep each statement under SQLite's bound-variable limit.
+      const insertAll = <T extends object>(insert: (batch: T[]) => void, list: T[]) => {
+        for (let i = 0; i < list.length; i += 50) insert(list.slice(i, i + 50));
+      };
+      insertAll((b) => db.insert(children).values(b).run(), rows.children);
+      insertAll((b) => db.insert(services).values(b).run(), rows.services);
+      insertAll((b) => db.insert(sessions).values(b).run(), rows.sessions);
+      insertAll((b) => db.insert(contacts).values(b).run(), rows.contacts);
+    },
+  };
+
+  return { child, service, session, contact, setting, backup };
 }
 
 export type Repositories = ReturnType<typeof buildRepositories> & {
