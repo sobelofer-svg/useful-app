@@ -128,7 +128,11 @@ function intersect(a: DateRange, b: DateRange): DateRange | null {
   return toDayNumber(start) <= toDayNumber(end) ? { start, end } : null;
 }
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+/**
+ * Round half up to 2 decimals. `toPrecision(15)` strips binary float noise first, so exact
+ * halves like 2.175 (stored as 2.17499999...) round up to 2.18 instead of down.
+ */
+const round2 = (n: number) => Math.round(Number((n * 100).toPrecision(15))) / 100;
 
 // -------------------------------------------------------------------- promised
 

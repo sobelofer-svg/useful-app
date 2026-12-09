@@ -155,6 +155,15 @@ describe('promisedMinutes: IEP period', () => {
     expect(promisedMinutes(period, range('2025-01-01', '2025-12-31'), IEP)).toBe(0);
   });
 
+  it('rounds exact halves up to 2 decimals despite float representation', () => {
+    // 2026-09-01..2026-10-10 is 40 days. 3 * 29 / 40 = 2.175 exactly; 7 * 27 / 40 = 4.725.
+    const short = { iepStartDate: '2026-09-01', iepEndDate: '2026-10-10' };
+    const p3 = svc({ frequency: 'iep_period', minutesRequired: 3 });
+    const p7 = svc({ frequency: 'iep_period', minutesRequired: 7 });
+    expect(promisedMinutes(p3, range('2026-09-01', '2026-09-29'), short)).toBe(2.18);
+    expect(promisedMinutes(p7, range('2026-09-01', '2026-09-27'), short)).toBe(4.73);
+  });
+
   it('uses 366 days for an IEP period that contains Feb 29', () => {
     const p = svc({ frequency: 'iep_period', minutesRequired: 366, startDate: '2027-09-01' });
     expect(promisedMinutes(p, range('2028-02-01', '2028-02-29'), LEAP_IEP)).toBe(29);
