@@ -7,7 +7,7 @@ export default function SettingsRoute() {
   return (
     <SettingsScreen
       onEditChild={() => router.push({ pathname: '/child-setup', params: { from: 'settings' } })}
-      onEditServices={() => router.push('/services')}
+      onEditServices={() => router.push({ pathname: '/services', params: { from: 'settings' } })}
     />
   );
 }

@@ -5,7 +5,7 @@ import { DateField } from '@/components/ui/DateField';
 import { FormScreen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { useRepos } from '@/db/RepoContext';
-import { validateChildForm, type ChildFormValues } from '@/features/childForm';
+import { saveChild, validateChildForm, type ChildFormValues } from '@/features/childForm';
 import { defaultIepEnd, todayYmd } from '@/lib/dates';
 import { toFieldErrors, type FieldErrors } from '@/lib/formErrors';
 
@@ -33,10 +33,8 @@ export function ChildSetupScreen({ onDone }: { onDone: () => void }) {
   const save = () => {
     const found = validateChildForm(values);
     if (Object.keys(found).length > 0) return setErrors(found);
-    const input = { ...values, name: values.name.trim() };
     try {
-      if (existing) repos.child.update(existing.id, input);
-      else repos.child.create(input);
+      saveChild(repos, existing, values);
     } catch (e) {
       return setErrors(toFieldErrors(e));
     }

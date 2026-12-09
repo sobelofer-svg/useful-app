@@ -65,59 +65,69 @@ export function HomeScreen({ onLog, onOpenService, onAddService }: Props) {
           />
         </View>
       ) : (
-        cards.map(({ service, month, iepToDate, lastLoggedDate }) => (
-          <Pressable
-            key={service.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${service.name}, open timeline`}
-            onPress={() => onOpenService(service.id)}
-            style={[
-              styles.card,
-              { backgroundColor: c.surface, borderColor: c.border },
-              scheme === 'light' ? elevation.card : null,
-            ]}
-          >
-            <View style={styles.cardHead}>
-              <View style={styles.flex}>
-                <Text style={[styles.cardTitle, { color: c.text }]}>{service.name}</Text>
-                <Text style={[styles.sub, { color: c.textSecondary }]}>
-                  {service.minutesRequired} min {frequencyLabel(service.frequency)}
-                  {service.provider ? ` · ${service.provider}` : ''}
-                  {service.setting ? ` · ${service.setting}` : ''}
-                </Text>
+        cards.map(({ service, month, iepToDate, lastLoggedDate }) => {
+          const details =
+            `${service.minutesRequired} min ${frequencyLabel(service.frequency)}` +
+            (service.provider ? ` · ${service.provider}` : '') +
+            (service.setting ? ` · ${service.setting}` : '');
+          return (
+            // The card is not one accessibility element: grouping it would hide the Log button
+            // and progress bars from VoiceOver. The title block carries the "open timeline" action.
+            <Pressable
+              key={service.id}
+              accessible={false}
+              onPress={() => onOpenService(service.id)}
+              style={[
+                styles.card,
+                { backgroundColor: c.surface, borderColor: c.border },
+                scheme === 'light' ? elevation.card : null,
+              ]}
+            >
+              <View style={styles.cardHead}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${service.name}, ${details.replace(/ · /g, ', ')}`}
+                  accessibilityHint="Opens the timeline for this service"
+                  onPress={() => onOpenService(service.id)}
+                  style={styles.flex}
+                  testID={`open-${service.id}`}
+                >
+                  <Text style={[styles.cardTitle, { color: c.text }]}>{service.name}</Text>
+                  <Text style={[styles.sub, { color: c.textSecondary }]}>{details}</Text>
+                </Pressable>
+                <Button
+                  label="Log"
+                  accessibilityLabel={`Log a session for ${service.name}`}
+                  variant="secondary"
+                  compact
+                  onPress={() => onLog(service.id)}
+                  testID={`log-${service.id}`}
+                />
               </View>
-              <Button
-                label="Log"
-                accessibilityLabel={`Log a session for ${service.name}`}
-                variant="secondary"
-                compact
-                onPress={() => onLog(service.id)}
-                testID={`log-${service.id}`}
-              />
-            </View>
-            <ProgressRow
-              title="This month"
-              a11yName={`${service.name} this month`}
-              logged={month.loggedMinutes}
-              promised={month.promisedMinutes}
-            />
-            {iepToDate ? (
               <ProgressRow
-                title="Since IEP start"
-                a11yName={`${service.name} since IEP start`}
-                logged={iepToDate.loggedMinutes}
-                promised={iepToDate.promisedMinutes}
+                title="This month"
+                a11yName={`${service.name} this month`}
+                logged={month.loggedMinutes}
+                promised={month.promisedMinutes}
               />
-            ) : (
-              <Text style={[styles.sub, { color: c.textSecondary }]}>
-                IEP starts {formatYmd(child.iepStartDate)}
+              {iepToDate ? (
+                <ProgressRow
+                  title="Since IEP start"
+                  a11yName={`${service.name} since IEP start`}
+                  logged={iepToDate.loggedMinutes}
+                  promised={iepToDate.promisedMinutes}
+                />
+              ) : (
+                <Text style={[styles.sub, { color: c.textSecondary }]}>
+                  IEP starts {formatYmd(child.iepStartDate)}
+                </Text>
+              )}
+              <Text style={[styles.foot, { color: c.textSecondary }]}>
+                {lastLoggedDate ? `Last logged ${formatYmd(lastLoggedDate)}` : 'Nothing logged yet'}
               </Text>
-            )}
-            <Text style={[styles.foot, { color: c.textSecondary }]}>
-              {lastLoggedDate ? `Last logged ${formatYmd(lastLoggedDate)}` : 'Nothing logged yet'}
-            </Text>
-          </Pressable>
-        ))
+            </Pressable>
+          );
+        })
       )}
     </ScrollView>
   );

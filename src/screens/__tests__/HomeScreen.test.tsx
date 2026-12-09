@@ -61,3 +61,24 @@ it('handles an IEP that has not started yet (no IEP-to-date range)', async () =>
   await renderWithRepos(<HomeScreen {...noop} />, repos);
   expect(screen.getByText('IEP starts Jan 1, 2999')).toBeTruthy();
 });
+
+it('keeps the Log button and progress bars reachable by screen readers', async () => {
+  const repos = makeRepos();
+  const { speech } = seed(repos);
+  const onOpenService = jest.fn();
+  await renderWithRepos(<HomeScreen {...noop} onOpenService={onOpenService} />, repos);
+
+  // An accessible ancestor (e.g. the whole card as one button) would hide these on iOS.
+  const log = screen.getByTestId(`log-${speech.id}`);
+  for (let node = log.parent; node; node = node.parent) {
+    expect(node.props.accessible).not.toBe(true);
+  }
+  for (const bar of screen.getAllByRole('progressbar')) {
+    for (let node = bar.parent; node; node = node.parent) {
+      expect(node.props.accessible).not.toBe(true);
+    }
+  }
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Speech, 30 min per week' }));
+  expect(onOpenService).toHaveBeenCalledWith(speech.id);
+});
