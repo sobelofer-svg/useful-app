@@ -46,10 +46,11 @@ export function DateField({ label, value, onChange, error, maximumDate, testID }
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${formatYmd(value)}`}
         accessibilityHint="Opens a date picker"
+        accessibilityState={{ expanded: open }}
         onPress={press}
         style={[
           styles.field,
-          { backgroundColor: c.surface, borderColor: error ? c.error : c.border },
+          { backgroundColor: c.surface, borderColor: error ? c.error : c.inputBorder },
         ]}
       >
         <Text style={[styles.value, { color: c.text }]}>{formatYmd(value)}</Text>

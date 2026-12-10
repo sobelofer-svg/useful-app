@@ -7,7 +7,8 @@ export type ColorTokens = {
   background: string;
   surface: string;
   surfaceRaised: string; // sheets, modals
-  border: string;
+  border: string; // hairlines and dividers only
+  inputBorder: string; // boundaries of inputs, checkboxes, unselected chips, switch off tracks (3:1)
   text: string;
   textSecondary: string;
   textOnPrimary: string;
@@ -33,6 +34,7 @@ const light: ColorTokens = {
   surface: '#FFFFFF',
   surfaceRaised: '#FFFFFF',
   border: '#E1E7E5',
+  inputBorder: '#6B7B78',
   text: '#13201F',
   textSecondary: '#4F5D5B',
   textOnPrimary: '#FFFFFF',
@@ -58,6 +60,7 @@ const dark: ColorTokens = {
   surface: '#15201F',
   surfaceRaised: '#1B2928',
   border: '#2A3A38',
+  inputBorder: '#6F8582',
   text: '#E8F1EF',
   textSecondary: '#A5B7B4',
   textOnPrimary: '#04211E',

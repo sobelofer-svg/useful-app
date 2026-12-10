@@ -9,7 +9,15 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { AppState, StyleSheet, Text, View, type AppStateStatus } from 'react-native';
+import {
+  AccessibilityInfo,
+  Platform,
+  AppState,
+  StyleSheet,
+  Text,
+  View,
+  type AppStateStatus,
+} from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { useRepos } from '@/db/RepoContext';
@@ -89,6 +97,10 @@ export function AppLockGate({ children }: { children: ReactNode }) {
     }
   }, [busy, repos]);
 
+  useEffect(() => {
+    if (message && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
+
   const hidden = locked || covered;
   const lock = useMemo<LockState>(
     () => ({ hidden, locked, busy, message, unlock }),
@@ -140,8 +152,16 @@ function LockLayer({
         <View testID={testID} style={[styles.overlay, { backgroundColor: c.background }]}>
           {lock.locked ? (
             <>
-              <Ionicons name="lock-closed-outline" size={48} color={c.primary} />
-              <Text style={[styles.title, { color: c.text }]}>Minutelle is locked</Text>
+              <Ionicons
+                name="lock-closed-outline"
+                size={48}
+                color={c.primary}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              />
+              <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
+                Minutelle is locked
+              </Text>
               {lock.message ? (
                 <Text
                   accessibilityLiveRegion="polite"

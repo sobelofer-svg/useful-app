@@ -18,7 +18,11 @@ export function EmptyState({ icon, title, body, children }: Props) {
   const { c } = useTheme();
   return (
     <View style={styles.wrap}>
-      <View style={[styles.badge, { backgroundColor: c.primaryTint }]} accessible={false}>
+      <View
+        style={[styles.badge, { backgroundColor: c.primaryTint }]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <Ionicons name={icon} size={32} color={c.primary} />
       </View>
       {title ? <Text style={[styles.title, { color: c.text }]}>{title}</Text> : null}

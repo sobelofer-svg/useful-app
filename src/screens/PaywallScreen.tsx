@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { FormScreen } from '@/components/ui/Screen';
@@ -42,6 +42,10 @@ export function PaywallScreen({
   const restoreGuard = useSaveGuard();
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (message && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
 
   const { loadPlans } = ent;
   useEffect(() => {
@@ -275,7 +279,7 @@ const styles = StyleSheet.create({
   },
   head: { ...typography.footnote },
   feature: { ...typography.subhead, flex: 1 },
-  cell: { ...typography.subhead, width: 76, textAlign: 'right' },
+  cell: { ...typography.subhead, minWidth: 76, flexShrink: 0, textAlign: 'right' },
   plan: {
     minHeight: touchTarget.android,
     borderWidth: 1,

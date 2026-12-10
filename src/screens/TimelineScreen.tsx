@@ -101,13 +101,7 @@ export function TimelineScreen({
 
   const header = (
     <View style={styles.header}>
-      <Button
-        label="Add contact"
-        icon="add"
-        accessibilityLabel="Add school contact"
-        onPress={onAddContact}
-        testID="add-contact"
-      />
+      <Button label="Add contact" icon="add" onPress={onAddContact} testID="add-contact" />
       {services.length > 1 || activeServiceId !== null ? (
         <ChoiceChips
           label="Service"

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, Tabs, useRouter } from 'expo-router';
-import { Pressable, type ColorValue } from 'react-native';
+import { Pressable, Text, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useRepos } from '@/db/RepoContext';
@@ -41,11 +41,14 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: c.surface,
           borderTopColor: c.border,
-          height: 70 + insets.bottom,
           paddingTop: 6,
           paddingBottom: Math.max(insets.bottom, 8),
         },
-        tabBarLabelStyle: { fontWeight: '600', fontSize: 12 },
+        tabBarLabel: ({ color, children }) => (
+          <Text maxFontSizeMultiplier={1.3} style={{ color, fontSize: 12, fontWeight: '600' }}>
+            {children}
+          </Text>
+        ),
         headerStyle: { backgroundColor: c.background },
         headerTintColor: c.text,
         headerTitleStyle: { fontWeight: '800', fontSize: 28, letterSpacing: -0.4 },

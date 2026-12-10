@@ -37,8 +37,9 @@ export function TimeField({ label, value, onChange, testID }: Props) {
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${displayReminderTime(value)}`}
         accessibilityHint="Opens a time picker"
+        accessibilityState={{ expanded: open }}
         onPress={press}
-        style={[styles.field, { backgroundColor: c.surface, borderColor: c.border }]}
+        style={[styles.field, { backgroundColor: c.surface, borderColor: c.inputBorder }]}
       >
         <Text style={[styles.value, { color: c.text }]}>{displayReminderTime(value)}</Text>
       </Pressable>

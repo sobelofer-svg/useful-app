@@ -213,12 +213,17 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
               accessibilityLabel="Include photos"
               value={includePhotos}
               onValueChange={setIncludePhotos}
-              trackColor={{ true: c.primary, false: c.border }}
+              trackColor={{ true: c.primary, false: c.inputBorder }}
               testID="include-photos"
             />
           </View>
           {exportError ? (
-            <Text accessibilityRole="alert" style={[styles.body, { color: c.error }]}>
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={`Error: ${exportError}`}
+              style={[styles.body, { color: c.error }]}
+            >
               {'ⓘ '}
               {exportError}
             </Text>
@@ -258,6 +263,8 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
   );
 }
 
+const sessionCount = (n: number) => `${n} ${n === 1 ? 'session' : 'sessions'}`;
+
 function ServiceSummaryCard({ row, dark }: { row: ReportRow; dark: boolean }) {
   const { c } = useTheme();
   const detail = serviceDetailText(row);
@@ -265,11 +272,11 @@ function ServiceSummaryCard({ row, dark }: { row: ReportRow; dark: boolean }) {
     { label: 'Minutes promised', value: `${formatMinutes(row.promisedMinutes)} min` },
     {
       label: 'Logged as delivered',
-      value: `${formatMinutes(row.deliveredMinutes)} min (${row.deliveredCount})`,
+      value: `${formatMinutes(row.deliveredMinutes)} min, ${sessionCount(row.deliveredCount)}`,
     },
     {
       label: 'Logged as partial',
-      value: `${formatMinutes(row.partialMinutes)} min (${row.partialCount})`,
+      value: `${formatMinutes(row.partialMinutes)} min, ${sessionCount(row.partialCount)}`,
     },
     { label: 'Sessions not logged as delivered', value: String(row.missedCount) },
   ];

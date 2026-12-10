@@ -1,5 +1,13 @@
-import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
 
 import { radii, spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -24,7 +32,7 @@ type Props = Pick<
 export function TextField({ label, error, helper, testID, multiline, editable, ...rest }: Props) {
   const { c } = useTheme();
   const [focused, setFocused] = useState(false);
-  const borderColor = error ? c.error : focused ? c.focus : c.border;
+  const borderColor = error ? c.error : focused ? c.focus : c.inputBorder;
   return (
     <View style={styles.wrap}>
       <Text style={[styles.label, { color: c.text }]}>{label}</Text>
@@ -34,6 +42,8 @@ export function TextField({ label, error, helper, testID, multiline, editable, .
         editable={editable}
         multiline={multiline}
         accessibilityLabel={label}
+        accessibilityHint={helper}
+        accessibilityState={{ disabled: editable === false }}
         placeholderTextColor={c.textSecondary}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -58,8 +68,18 @@ export function TextField({ label, error, helper, testID, multiline, editable, .
 
 export function FieldError({ message }: { message: string }) {
   const { c } = useTheme();
+  const spoken = `Error: ${message}`;
+  // accessibilityRole="alert" and live regions are not announced on iOS, so announce explicitly.
+  useEffect(() => {
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(spoken);
+  }, [spoken]);
   return (
-    <Text accessibilityRole="alert" style={[styles.helper, { color: c.error }]}>
+    <Text
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={spoken}
+      style={[styles.helper, { color: c.error }]}
+    >
       {'ⓘ '}
       {message}
     </Text>
