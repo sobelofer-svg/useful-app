@@ -1,9 +1,9 @@
 /** App-wide constants that are not secrets. */
 
-// TODO: replace with the real published URLs before submitting to the App Store.
-export const PRIVACY_POLICY_URL = 'https://example.com/privacy';
-// TODO: replace with the real published URLs before submitting to the App Store.
-export const TERMS_URL = 'https://example.com/terms';
+// NOTE: the privacy and terms pages are drafts pending lawyer review. Do not submit to the App Store
+// until the reviewed text is published at these URLs.
+export const PRIVACY_POLICY_URL = 'https://iep-minutes.netlify.app/privacy/';
+export const TERMS_URL = 'https://iep-minutes.netlify.app/terms/';
 
 /**
  * RevenueCat public SDK keys (safe to ship in the app). Expo inlines `process.env.EXPO_PUBLIC_*`
