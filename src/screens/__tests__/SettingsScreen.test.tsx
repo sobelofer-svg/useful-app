@@ -373,14 +373,14 @@ describe('backup', () => {
 
   it('explains an invalid file and says nothing was changed', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    B.pickBackup.mockRejectedValue(new BackupError('This file is not an IEP Tracker backup.'));
+    B.pickBackup.mockRejectedValue(new BackupError('This file is not a Minutelle backup.'));
     const { repos, ui } = setup();
     await renderWithRepos(ui, repos);
     await fireEvent.press(screen.getByTestId('import-backup'));
     await waitFor(() => expect(alert).toHaveBeenCalled());
     expect(alert.mock.calls[0][0]).toBe('Could not import the backup');
     expect(alert.mock.calls[0][1]).toBe(
-      'This file is not an IEP Tracker backup. Nothing on this phone was changed.',
+      'This file is not a Minutelle backup. Nothing on this phone was changed.',
     );
   });
 

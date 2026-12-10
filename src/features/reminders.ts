@@ -19,7 +19,7 @@ export const WEEKDAYS: readonly { value: Weekday; label: string; full: string }[
 
 export const REMINDER_ID = 'weekly-log-reminder';
 export const REMINDER_CHANNEL_ID = 'reminders';
-export const REMINDER_TITLE = 'IEP Tracker';
+export const REMINDER_TITLE = 'Minutelle';
 /** Neutral copy; never includes the child's name or any numbers. */
 export const REMINDER_BODY = "Time to log this week's sessions";
 

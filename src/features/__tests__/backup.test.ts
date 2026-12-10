@@ -192,7 +192,7 @@ describe('round trip', () => {
 
 describe('rejects bad archives', () => {
   it('rejects bytes that are not a zip', () => {
-    expect(() => readArchive(strToU8('hello'))).toThrow('not an IEP Tracker backup');
+    expect(() => readArchive(strToU8('hello'))).toThrow('not a Minutelle backup');
   });
 
   it('rejects a zip without backup.json', () => {
