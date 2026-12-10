@@ -30,8 +30,10 @@ tr { break-inside: avoid; page-break-inside: avoid; }
 .small { font-size: 9pt; }
 table.frame { width: 100%; table-layout: fixed; border-collapse: collapse; }
 table.frame > tbody > tr, table.frame > tfoot > tr { break-inside: auto; page-break-inside: auto; }
-table.frame > tbody > tr > td, table.frame > tfoot > tr > td { padding: 0; border: 0; }
+table.frame > thead > tr > td, table.frame > tbody > tr > td, table.frame > tfoot > tr > td { padding: 0; border: 0; }
+thead { display: table-header-group; }
 tfoot { display: table-footer-group; }
+.running-head { padding-bottom: 6pt; margin-bottom: 6pt; border-bottom: 1px solid #D9DEE5; font-size: 9pt; color: #4A5866; }
 .footer-spacer { height: 34pt; }
 .footer { position: fixed; bottom: 0; left: 0; right: 0; height: 28pt; border-top: 1px solid #D9DEE5; padding-top: 6pt; font-size: 9pt; color: #4A5866; background: #FFFFFF; }
 </style>
@@ -39,6 +41,7 @@ tfoot { display: table-footer-group; }
 <body>
 <div class="footer">Not legal advice. Generated on Dec 9, 2026.</div>
 <table class="frame">
+<thead><tr><td><div class="running-head">Not legal advice. Generated on Dec 9, 2026.</div></td></tr></thead>
 <tbody><tr><td>
 <h1>IEP services report</h1>
 <table class="facts">

@@ -265,6 +265,17 @@ describe('applyBackup', () => {
     expect(repos.setting.get('consentAcceptedAt')).toBe('yes');
   });
 
+  // The replaced records are deleted data, like "Delete all data": do not leave them in free pages.
+  it('compacts the database after a successful import, and a compaction error does not fail it', () => {
+    const repos = seed();
+    const compact = jest.spyOn(repos.maintenance, 'compact').mockImplementation(() => {
+      throw new Error('busy');
+    });
+    expect(applyBackup(repos, importable()).children).toBe(1);
+    expect(compact).toHaveBeenCalledTimes(1);
+    expect(repos.child.list().map((c) => c.name)).toEqual(['Kai']);
+  });
+
   it('works when there is no attachments folder yet', () => {
     const repos = makeRepos();
     applyBackup(repos, importable());

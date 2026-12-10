@@ -32,3 +32,12 @@ it('passes when there are none, and ignores tests', () => {
   });
   expect(findPlaceholders(root)).toEqual([]);
 });
+
+it('finds the placeholder bundle id', () => {
+  const root = tmpProject({
+    'app.json': '{ "ios": { "bundleIdentifier": "com.placeholder.ieptracker" } }\n',
+  });
+  expect(findPlaceholders(root, ['app.json'])).toEqual([
+    { file: 'app.json', line: 1, url: 'com.placeholder.ieptracker' },
+  ]);
+});

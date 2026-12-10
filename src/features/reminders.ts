@@ -77,11 +77,21 @@ export async function getReminderPermission(): Promise<PermissionState> {
   return p.granted ? 'granted' : 'denied';
 }
 
+/** Android only: the reminder's channel. Android 13+ shows no permission prompt until one exists. */
+async function ensureReminderChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
+    name: 'Weekly reminder',
+    importance: AndroidImportance.DEFAULT,
+  });
+}
+
 /** Asks for permission if the system still allows a prompt. */
 export async function requestReminderPermission(): Promise<PermissionState> {
   const current = await Notifications.getPermissionsAsync();
   if (current.granted) return 'granted';
   if (!current.canAskAgain) return 'denied';
+  await ensureReminderChannel();
   const next = await Notifications.requestPermissionsAsync();
   return next.granted ? 'granted' : 'denied';
 }
@@ -93,12 +103,7 @@ export async function requestReminderPermission(): Promise<PermissionState> {
 export async function scheduleWeeklyReminder(day: Weekday, time: string): Promise<void> {
   const t = parseReminderTime(time);
   if (!t) throw new Error('Invalid reminder time');
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
-      name: 'Weekly reminder',
-      importance: AndroidImportance.DEFAULT,
-    });
-  }
+  await ensureReminderChannel();
   await Notifications.cancelScheduledNotificationAsync(REMINDER_ID);
   await Notifications.scheduleNotificationAsync({
     identifier: REMINDER_ID,

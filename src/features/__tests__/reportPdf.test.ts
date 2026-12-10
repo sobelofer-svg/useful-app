@@ -184,6 +184,18 @@ describe('buildReportHtml', () => {
     expect(out.indexOf('closing">')).toBeGreaterThan(out.indexOf('Dated sessions and contacts'));
   });
 
+  // iOS (WKWebView + UIPrintPageRenderer) does not repeat `position: fixed` elements per page,
+  // but WebKit and Chromium both repeat a table header group at the top of every printed page.
+  it('repeats the Not legal advice line on every page through the frame table header', () => {
+    const out = html();
+    const frame = out.slice(out.indexOf('<table class="frame">'));
+    expect(frame.indexOf('<thead>')).toBeGreaterThan(-1);
+    expect(frame.indexOf('<thead>')).toBeLessThan(frame.indexOf('<tbody>'));
+    const head = frame.slice(frame.indexOf('<thead>'), frame.indexOf('</thead>'));
+    expect(head).toContain(footerText('2026-12-09'));
+    expect(out).toMatch(/thead \{[^}]*display: table-header-group/);
+  });
+
   it('matches the stored structure', () => {
     expect(html({ photos: { s1: PIXEL } })).toMatchSnapshot();
   });

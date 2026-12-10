@@ -166,3 +166,24 @@ describe('syncReminderWithSettings', () => {
     expect(await syncReminderWithSettings(repos)).toBe('denied');
   });
 });
+
+describe('Android notification channel', () => {
+  // Android 13+ only shows the permission prompt once the app has a notification channel.
+  it('creates the channel before asking for permission', async () => {
+    const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
+    const restore = jest.replaceProperty(Platform, 'OS', 'android');
+    try {
+      const repos = makeRepos();
+      N.getPermissionsAsync.mockResolvedValue(perm(false));
+      N.requestPermissionsAsync.mockResolvedValue(perm(true));
+      await applyReminder(repos, { enabled: true, day: 3, time: '18:45' });
+      expect(N.setNotificationChannelAsync).toHaveBeenCalled();
+      expect(N.requestPermissionsAsync).toHaveBeenCalled();
+      expect(N.setNotificationChannelAsync.mock.invocationCallOrder[0]).toBeLessThan(
+        N.requestPermissionsAsync.mock.invocationCallOrder[0],
+      );
+    } finally {
+      restore.restore();
+    }
+  });
+});
