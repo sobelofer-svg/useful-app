@@ -1,4 +1,4 @@
-# IEP Tracker
+# Minutelle (IEP services tracker)
 
 A phone app for parents of children with an IEP (Individualized Education Program). You log each service your child receives, such as speech or occupational therapy. The app shows minutes promised next to minutes logged. You can export a dated PDF to bring to meetings. Everything is stored on your phone. There are no accounts and no servers.
 

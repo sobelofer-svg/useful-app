@@ -70,7 +70,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
     authenticating.current = true;
     let outcome: AuthOutcome;
     try {
-      outcome = await authenticate('Unlock IEP Tracker');
+      outcome = await authenticate('Unlock Minutelle');
     } finally {
       authenticating.current = false;
       leftAt.current = null;
@@ -141,7 +141,7 @@ function LockLayer({
           {lock.locked ? (
             <>
               <Ionicons name="lock-closed-outline" size={48} color={c.primary} />
-              <Text style={[styles.title, { color: c.text }]}>IEP Tracker is locked</Text>
+              <Text style={[styles.title, { color: c.text }]}>Minutelle is locked</Text>
               {lock.message ? (
                 <Text
                   accessibilityLiveRegion="polite"

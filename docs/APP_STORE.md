@@ -4,12 +4,12 @@ Written for the app owner. Do one step at a time. Stores change their rules ofte
 
 Last checked: 2026-12-09, against the pages linked in each section. Re-check the links before you submit. Items marked CHECK could not be confirmed and need a look in the live console.
 
-Current app values (from `app.json`): name "IEP Tracker", version 1.0.0, bundle ID and Android package `com.placeholder.ieptracker`. Both ids are placeholders and must be changed before the first build (see Part 2).
+Current app values (from `app.json`): name "Minutelle", version 1.0.0, bundle ID and Android package `com.minutelle.app`. The id cannot be changed after the first upload.
 
 ## Part 0. Decide first
 
 1. Pick the legal owner: your LLC (organization) or you personally. The plan says to use the LLC.
-2. Pick the final app name and the reverse-domain id, for example `com.yourllc.ieptracker`. It cannot be changed after the first upload.
+2. Final name: **Minutelle** (store name "Minutelle: IEP Service Log", 26 characters). Id: `com.minutelle.app`. Chosen 2026-12-10 after USPTO, App Store, Google Play and domain checks (minutelle.com and minutelle.app were free that day). Have the trademark lawyer confirm before launch.
 3. Pick prices (plan proposes $7.99 per month and $59 per year) and whether to offer a free trial.
 4. Have the lawyer review `docs/legal/*` (all are DRAFT). Host the privacy policy and terms on a public web page. You need the URLs.
 5. Set up a support email address and a support web page.
@@ -41,7 +41,7 @@ Current app values (from `app.json`): name "IEP Tracker", version 1.0.0, bundle 
 
 ## Part 2. Set the app id and version
 
-1. In `app.json`, replace both `com.placeholder.ieptracker` values with your real id. Ask the Builder to do this.
+1. Done: `app.json` already uses `com.minutelle.app` for both iOS and Android.
 2. Version: `expo.version` is the user-facing version (1.0.0). Build numbers are handled by EAS (`autoIncrement` in the production profile). See `docs/SETUP.md`.
 
 ## Part 3. Apple: create the app
@@ -89,7 +89,7 @@ Fill these in App Store Connect, under the app's version page.
 
 | Field | Limit | Suggested content |
 |---|---|---|
-| Name | 30 | IEP Tracker (or your final name) |
+| Name | 30 | Minutelle: IEP Service Log |
 | Subtitle | 30 | Log IEP services and minutes |
 | Promotional text | 170 | Optional. Can be changed any time |
 | Description | 4000 | Plain facts: what the app does, data stays on your phone, not legal advice |
@@ -204,7 +204,7 @@ The app stores information about a child, which can include disability-related d
 ### In App Store Connect
 
 1. Business: complete Paid Apps Agreement, banking and tax.
-2. Your app, Monetization, Subscriptions, create a Subscription Group (name it "IEP Tracker Plus" or similar).
+2. Your app, Monetization, Subscriptions, create a Subscription Group (name it "Minutelle Plus" or similar).
 3. Add two subscriptions: monthly and yearly. Set Product IDs (for example `plus_monthly` and `plus_yearly`), duration, price, localized display name and description.
 4. Add a review screenshot of the paywall for each.
 5. Add an introductory offer if you want a free trial.

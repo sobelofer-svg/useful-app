@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "IEP Tracker",
+    "name": "Minutelle",
     "slug": "iep-tracker",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,14 +8,14 @@
     "scheme": "ieptracker",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.placeholder.ieptracker",
+      "bundleIdentifier": "com.minutelle.app",
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.placeholder.ieptracker",
+      "package": "com.minutelle.app",
       "adaptiveIcon": {
         "backgroundColor": "#0F766E",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -44,7 +44,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Use Face ID to unlock IEP Tracker. Your records stay on this phone."
+          "faceIDPermission": "Use Face ID to unlock Minutelle. Your records stay on this phone."
         }
       ],
       [

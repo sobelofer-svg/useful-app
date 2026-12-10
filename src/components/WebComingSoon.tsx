@@ -14,7 +14,7 @@ export function WebComingSoon() {
     <View
       testID="web-coming-soon"
       accessible
-      accessibilityLabel="Web version, coming soon. We are working on a version of IEP Tracker you can open in a web browser on your computer."
+      accessibilityLabel="Web version, coming soon. We are working on a version of Minutelle you can open in a web browser on your computer."
       style={[styles.card, { backgroundColor: c.primaryTint }]}
     >
       <View style={[styles.tile, { backgroundColor: c.primary }]}>
@@ -28,7 +28,7 @@ export function WebComingSoon() {
           </View>
         </View>
         <Text style={[styles.body, { color: c.textSecondary }]}>
-          We are working on a version of IEP Tracker you can open in a web browser on your computer.
+          We are working on a version of Minutelle you can open in a web browser on your computer.
         </Text>
       </View>
     </View>

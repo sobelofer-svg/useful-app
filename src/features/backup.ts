@@ -366,10 +366,10 @@ function assertUniqueIds(table: string, list: { id: number }[]) {
  * must point at rows that exist. Returns a clean copy holding only the known fields.
  */
 export function validateBackup(input: unknown): BackupData {
-  if (!isRecord(input)) throw new BackupError('This file is not an IEP Tracker backup.');
+  if (!isRecord(input)) throw new BackupError('This file is not a Minutelle backup.');
   const version = input.schemaVersion;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
-    throw new BackupError('This file is not an IEP Tracker backup.');
+    throw new BackupError('This file is not a Minutelle backup.');
   }
   if (version > BACKUP_SCHEMA_VERSION) {
     throw new BackupError(
@@ -427,7 +427,7 @@ export function parseBackupJson(json: string): BackupData {
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new BackupError('This file is not an IEP Tracker backup.');
+    throw new BackupError('This file is not a Minutelle backup.');
   }
   return validateBackup(parsed);
 }
@@ -471,11 +471,11 @@ export function readArchive(bytes: Uint8Array): ParsedBackup {
     });
   } catch (e) {
     if (e instanceof BackupError) throw e;
-    throw new BackupError('This file is not an IEP Tracker backup.');
+    throw new BackupError('This file is not a Minutelle backup.');
   }
 
   const json = entries[BACKUP_JSON_NAME];
-  if (!json) throw new BackupError('This file is not an IEP Tracker backup.');
+  if (!json) throw new BackupError('This file is not a Minutelle backup.');
   // Declared sizes can be wrong; check what was really produced.
   if (json.length > LIMITS.jsonBytes)
     throw new BackupError('This backup holds a file that is too large.');

@@ -103,7 +103,7 @@ export async function exportBackup(
     await Sharing.shareAsync(target.uri, {
       mimeType: 'application/octet-stream',
       UTI: 'public.data',
-      dialogTitle: 'IEP Tracker backup',
+      dialogTitle: 'Minutelle backup',
     });
   } finally {
     if (Platform.OS !== 'android') {
