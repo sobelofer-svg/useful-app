@@ -39,6 +39,7 @@ it('compares free and paid, with prices from the store and clear renewal text', 
     screen.getByLabelText('Log sessions and school contacts. Free: Yes. Paid: Yes.'),
   ).toBeTruthy();
   expect(screen.getByLabelText('PDF export. Free: No. Paid: Yes.')).toBeTruthy();
+  expect(screen.getByLabelText('Meeting prep sheet (PDF). Free: No. Paid: Yes.')).toBeTruthy();
   expect(screen.getByLabelText('Monthly, $7.99 per month')).toBeTruthy();
   expect(screen.getByLabelText('Yearly, $59.99 per year')).toBeTruthy();
   expect(
