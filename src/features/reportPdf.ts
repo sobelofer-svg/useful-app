@@ -13,9 +13,11 @@ import { invalidNote, type ReportData, type ReportEntry } from './reportData';
  *   `UIPrintPageRenderer` + `webView.viewPrintFormatter()` (or `UIMarkupTextPrintFormatter`
  *   when `useMarkupFormatter` is set). That path is UIKit pagination of the web content, not
  *   the browser print engine, and neither Expo nor Apple documents per-page repetition of
- *   fixed elements or `@page` support there. So the fixed footer is a best effort on iOS, and
- *   the guaranteed copies of "Not legal advice" are in the text flow: the cover header line
- *   and a closing line at the end of the document (see `buildReportHtml`).
+ *   fixed elements or `@page` support there (WebKit prints fixed elements on the first page
+ *   only). So the fixed footer is a best effort on iOS. What does repeat on every page in both
+ *   WebKit and Chromium print layout is a table header group: the frame table's `<thead>` holds
+ *   the same line, so every page carries "Not legal advice" at its top whatever the footer does.
+ *   The cover line and the closing line at the end of the document are extra in-flow copies.
  * - Space for it is reserved by a `<tfoot>` spacer on a wrapping table. `table-footer-group`
  *   repeats at the bottom of every printed page in WebKit and Chromium, so body text never
  *   runs under the footer. A bare `@page` bottom margin would not do this, because fixed
@@ -88,8 +90,10 @@ tr { break-inside: avoid; page-break-inside: avoid; }
 .small { font-size: 9pt; }
 table.frame { width: 100%; table-layout: fixed; border-collapse: collapse; }
 table.frame > tbody > tr, table.frame > tfoot > tr { break-inside: auto; page-break-inside: auto; }
-table.frame > tbody > tr > td, table.frame > tfoot > tr > td { padding: 0; border: 0; }
+table.frame > thead > tr > td, table.frame > tbody > tr > td, table.frame > tfoot > tr > td { padding: 0; border: 0; }
+thead { display: table-header-group; }
 tfoot { display: table-footer-group; }
+.running-head { padding-bottom: 6pt; margin-bottom: 6pt; border-bottom: 1px solid #D9DEE5; font-size: 9pt; color: #4A5866; }
 .footer-spacer { height: 34pt; }
 .footer { position: fixed; bottom: 0; left: 0; right: 0; height: 28pt; border-top: 1px solid #D9DEE5; padding-top: 6pt; font-size: 9pt; color: #4A5866; background: #FFFFFF; }
 `;
@@ -189,6 +193,7 @@ export function buildReportHtml(input: ReportHtmlInput): string {
 <body>
 <div class="footer">${escapeHtml(footerText(generatedOn))}</div>
 <table class="frame">
+<thead><tr><td><div class="running-head">${escapeHtml(footerText(generatedOn))}</div></td></tr></thead>
 <tbody><tr><td>
 <h1>IEP services report</h1>
 <table class="facts">

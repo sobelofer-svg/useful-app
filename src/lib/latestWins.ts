@@ -9,7 +9,10 @@ export type LatestWins<T> = {
   push(value: T, options?: { immediate?: boolean }): void;
   /** Runs any waiting value now. Resolves when everything pushed so far has settled. */
   flush(): Promise<void>;
-  /** Drops a waiting debounce timer without running it. */
+  /**
+   * Drops the waiting value (debounced or queued behind a running job) without running it. A job
+   * already running finishes, but its result is no longer reported to `onSettled`.
+   */
   cancel(): void;
 };
 
@@ -22,18 +25,20 @@ export function createLatestWins<T, R>(opts: {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let latest: { value: T } | null = null; // newest value not yet started
   let loop: Promise<void> | null = null;
+  let generation = 0; // bumped by cancel(); results from an older generation are not reported
 
   const drain = async () => {
     while (latest) {
       const { value } = latest;
       latest = null;
+      const gen = generation;
       let result: R;
       try {
         result = await opts.run(value);
       } catch (e) {
         result = e as R; // `run` should resolve with a result; this keeps the loop alive.
       }
-      if (!latest) opts.onSettled(value, result);
+      if (!latest && gen === generation) opts.onSettled(value, result);
     }
   };
 
@@ -65,6 +70,8 @@ export function createLatestWins<T, R>(opts: {
     cancel() {
       if (timer) clearTimeout(timer);
       timer = null;
+      latest = null;
+      generation += 1;
     },
   };
 }

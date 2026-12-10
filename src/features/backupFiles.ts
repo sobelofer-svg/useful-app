@@ -245,5 +245,11 @@ export function applyBackup(
     throw e;
   }
   store.commit();
+  // The replaced rows are deleted data: rewrite the file so they do not linger in free pages.
+  try {
+    repos.maintenance.compact();
+  } catch {
+    // The import already committed; compaction only removes leftovers from the file.
+  }
   return summarizeBackup(data);
 }

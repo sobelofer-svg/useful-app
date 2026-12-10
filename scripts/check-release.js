@@ -10,7 +10,8 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const TARGETS = ['src', 'app.json', 'eas.json'];
 const EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.json']);
-const PLACEHOLDER = /https?:\/\/(?:[\w-]+\.)*example\.(?:com|org|net)\b[^\s'"`)]*/gi;
+const PLACEHOLDER =
+  /https?:\/\/(?:[\w-]+\.)*example\.(?:com|org|net)\b[^\s'"`)]*|\bcom\.placeholder\.[\w.]+/gi;
 
 function* walk(target) {
   if (!fs.existsSync(target)) return;
@@ -48,10 +49,14 @@ module.exports = { findPlaceholders };
 if (require.main === module) {
   const found = findPlaceholders();
   if (found.length > 0) {
-    console.error('Release check failed: placeholder example.com URLs are still present:');
+    console.error(
+      'Release check failed: placeholder values (example.com URLs or com.placeholder ids) are still present:',
+    );
     for (const f of found) console.error(`  ${f.file}:${f.line}  ${f.url}`);
-    console.error('Replace them with the real published URLs (see docs/SETUP.md).');
+    console.error(
+      'Replace them with the real published URLs and the real bundle id (see docs/SETUP.md).',
+    );
     process.exit(1);
   }
-  console.log('Release check passed: no example.com URLs found.');
+  console.log('Release check passed: no placeholder URLs or ids found.');
 }

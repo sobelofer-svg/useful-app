@@ -16,7 +16,9 @@ export function ProgressRow({ title, a11yName, logged, promised }: Props) {
       <View style={styles.row}>
         <Text style={[styles.title, { color: c.text }]}>{title}</Text>
         <Text style={[styles.value, { color: c.textSecondary }]}>
-          No minutes promised in this period
+          {now > 0
+            ? `${formatMinutes(logged)} min logged. No minutes promised in this period`
+            : 'No minutes promised in this period'}
         </Text>
       </View>
     );
