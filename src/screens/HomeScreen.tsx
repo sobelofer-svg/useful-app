@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { WebComingSoon } from '@/components/WebComingSoon';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ProgressRow } from '@/components/ui/ProgressBar';
@@ -54,25 +55,38 @@ export function HomeScreen({ onLog, onOpenService, onAddService }: Props) {
       style={[styles.flex, { backgroundColor: c.background }]}
       contentContainerStyle={styles.content}
     >
-      <View
-        style={[styles.hero, { backgroundColor: c.hero }, scheme === 'light' ? elevation.card : null]}
-      >
-        <View
-          style={[styles.avatar, { backgroundColor: c.heroTile }]}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Text style={[styles.avatarText, { color: c.onHero }]}>
-            {Array.from(child.name.trim())[0]?.toUpperCase() ?? ''}
-          </Text>
-        </View>
-        <View style={styles.heroText}>
-          <Text accessibilityRole="header" style={[styles.name, { color: c.onHero }]}>
-            {child.name}
-          </Text>
-          <Text style={[styles.dates, { color: c.onHeroMuted }]}>
-            IEP {formatYmd(child.iepStartDate)} to {formatYmd(child.iepEndDate)}
-          </Text>
+      <View style={[styles.heroShadow, scheme === 'light' ? elevation.card : null]}>
+        <View style={[styles.hero, { backgroundColor: c.hero }]}>
+          {/* Decorative rings; hidden from screen readers. */}
+          <View
+            pointerEvents="none"
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            style={[styles.ringLg, { borderColor: c.heroTile }]}
+          />
+          <View
+            pointerEvents="none"
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            style={[styles.ringSm, { backgroundColor: c.heroTile }]}
+          />
+          <View
+            style={[styles.avatar, { backgroundColor: c.heroTile }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Text style={[styles.avatarText, { color: c.onHero }]}>
+              {Array.from(child.name.trim())[0]?.toUpperCase() ?? ''}
+            </Text>
+          </View>
+          <View style={styles.heroText}>
+            <Text accessibilityRole="header" style={[styles.name, { color: c.onHero }]}>
+              {child.name}
+            </Text>
+            <Text style={[styles.dates, { color: c.onHeroMuted }]}>
+              IEP {formatYmd(child.iepStartDate)} to {formatYmd(child.iepEndDate)}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -130,16 +144,8 @@ export function HomeScreen({ onLog, onOpenService, onAddService }: Props) {
                   <Text style={[styles.cardTitle, { color: c.text }]}>{service.name}</Text>
                   <Text style={[styles.sub, { color: c.textSecondary }]}>{details}</Text>
                 </View>
+                <Ionicons name="chevron-forward" size={20} color={c.textSecondary} />
               </Pressable>
-              <Button
-                label="Log"
-                icon="add"
-                accessibilityLabel={`Log a session for ${service.name}`}
-                variant="primary"
-                compact
-                onPress={() => onLog(service.id)}
-                testID={`log-${service.id}`}
-              />
             </View>
             <ProgressRow
               title="This month"
@@ -159,12 +165,24 @@ export function HomeScreen({ onLog, onOpenService, onAddService }: Props) {
                 IEP starts {formatYmd(child.iepStartDate)}
               </Text>
             )}
-            <Text style={[styles.foot, { color: c.textSecondary }]}>
-              {lastLoggedDate ? `Last logged ${formatYmd(lastLoggedDate)}` : 'Nothing logged yet'}
-            </Text>
+            <View style={styles.footRow}>
+              <Text style={[styles.foot, styles.flex, { color: c.textSecondary }]}>
+                {lastLoggedDate ? `Last logged ${formatYmd(lastLoggedDate)}` : 'Nothing logged yet'}
+              </Text>
+              <Button
+                label="Log"
+                icon="add"
+                accessibilityLabel={`Log a session for ${service.name}`}
+                variant="primary"
+                compact
+                onPress={() => onLog(service.id)}
+                testID={`log-${service.id}`}
+              />
+            </View>
           </Pressable>
         );
       })}
+      {cards.length > 0 ? <WebComingSoon /> : null}
     </ScrollView>
   );
 }
@@ -178,7 +196,25 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     borderRadius: radii.lg,
     padding: spacing.xl,
-    marginBottom: spacing.sm,
+    overflow: 'hidden',
+  },
+  heroShadow: { borderRadius: radii.lg, marginBottom: spacing.sm },
+  ringLg: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    borderWidth: 18,
+    right: -80,
+    top: -100,
+  },
+  ringSm: {
+    position: 'absolute',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    right: 36,
+    bottom: -30,
   },
   avatar: {
     width: 56,
@@ -192,6 +228,7 @@ const styles = StyleSheet.create({
   name: { ...typography.title1 },
   dates: { ...typography.subhead },
   card: { borderRadius: radii.lg, padding: spacing.lg, gap: spacing.lg },
+  footRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   cardHead: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
   openRow: { flex: 1, flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
   tile: {
