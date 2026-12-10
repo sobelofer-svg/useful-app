@@ -2,7 +2,7 @@
 
 **DRAFT — for lawyer review.**
 
-This file mirrors the Welcome screen in `src/screens/WelcomeScreen.tsx` and `src/components/NotLegalAdvice.tsx` as of 2026-12-09. If the screen changes, update this file. The app text is the source of truth until the lawyer approves changes, which the Builder then makes in code.
+This file mirrors the Welcome screen in `src/screens/WelcomeScreen.tsx` and `src/components/NotLegalAdvice.tsx` as of 2026-12-10. If the screen changes, update this file. The app text is the source of truth until the lawyer approves changes, which the Builder then makes in code.
 
 ## Welcome screen
 
@@ -22,6 +22,10 @@ This app records minutes promised and minutes logged. It does not interpret your
 
 > I understand this app stores sensitive information about my child on this phone. I am a parent or guardian aged 18 or over.
 
+Line under the checkbox (shown at all times; "Terms of Use" and "Privacy Policy" are tappable links that open the published documents in the browser):
+
+> By continuing, you agree to the Terms of Use and Privacy Policy.
+
 Hint shown while unchecked: "Check the box to continue"
 
 ## What the app records
@@ -31,6 +35,6 @@ When the box is checked and the parent taps Continue, the app saves the date and
 ## Notes for the lawyer
 
 - The checkbox combines the sensitive-data acknowledgement and the 18+ statement in one sentence. Consider whether they should be separate boxes.
-- The screen does not yet link to the Privacy Policy or Terms. Consider adding links and a line such as "By continuing you agree to the Terms and Privacy Policy" if you want acceptance of those documents recorded.
+- The screen now links to the Terms of Use and Privacy Policy with the line "By continuing, you agree to the Terms of Use and Privacy Policy." Confirm the wording, and whether acceptance of those documents needs its own recorded step (today only `consentAcceptedAt` is saved, when the box is checked and Continue is tapped).
 - The "data stays on your phone" card does not mention device backups (iCloud or Google). The Privacy Policy does. Decide whether the screen should too.
 - RevenueCat processes purchase information. This is not mentioned on the consent screen.

@@ -5,7 +5,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { FormScreen } from '@/components/ui/Screen';
 import { NotLegalAdvice } from '@/components/NotLegalAdvice';
+import { TERMS_URL, PRIVACY_POLICY_URL } from '@/config';
 import { useRepos } from '@/db/RepoContext';
+import { openUrl } from '@/lib/openUrl';
 import { elevation, radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
@@ -95,6 +97,37 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
         </View>
         <Text style={[styles.consentText, { color: c.text }]}>{CONSENT_LABEL}</Text>
       </Pressable>
+      <View style={styles.agreeRow}>
+        <Text style={[styles.agreeText, { color: c.textSecondary }]}>
+          By continuing, you agree to the
+        </Text>
+        <Pressable
+          testID="terms-link"
+          accessibilityRole="link"
+          accessibilityLabel="Terms of Use"
+          accessibilityHint="Opens in your browser"
+          onPress={() => openUrl(TERMS_URL)}
+          style={styles.link}
+        >
+          <Text style={[styles.agreeText, styles.linkText, { color: c.primary }]}>
+            Terms of Use
+          </Text>
+        </Pressable>
+        <Text style={[styles.agreeText, { color: c.textSecondary }]}>and</Text>
+        <Pressable
+          testID="privacy-link"
+          accessibilityRole="link"
+          accessibilityLabel="Privacy Policy"
+          accessibilityHint="Opens in your browser"
+          onPress={() => openUrl(PRIVACY_POLICY_URL)}
+          style={styles.link}
+        >
+          <Text style={[styles.agreeText, styles.linkText, { color: c.primary }]}>
+            Privacy Policy
+          </Text>
+        </Pressable>
+        <Text style={[styles.agreeText, { color: c.textSecondary }]}>.</Text>
+      </View>
     </FormScreen>
   );
 }
@@ -129,5 +162,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   consentText: { ...typography.body, flex: 1 },
+  agreeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4 },
+  agreeText: { ...typography.footnote },
+  link: { minHeight: touchTarget.min, justifyContent: 'center' },
+  linkText: { textDecorationLine: 'underline' },
   hint: { ...typography.footnote, textAlign: 'center' },
 });
