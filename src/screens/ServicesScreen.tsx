@@ -1,13 +1,16 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { FormScreen } from '@/components/ui/Screen';
 import { useRepos } from '@/db/RepoContext';
 import type { Service } from '@/db/schema';
 import { frequencyLabel } from '@/features/serviceForm';
+import { serviceIconName } from '@/lib/serviceIcon';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
-import { radii, spacing, touchTarget, typography } from '@/theme/tokens';
+import { elevation, radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 export function ServicesScreen({
@@ -20,7 +23,7 @@ export function ServicesScreen({
   onDone: () => void;
 }) {
   const repos = useRepos();
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
   const [list, setList] = useState<Service[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -42,9 +45,10 @@ export function ServicesScreen({
       }
     >
       {loaded && list.length === 0 ? (
-        <Text style={[styles.empty, { color: c.textSecondary }]}>
-          No services yet. Add each service from the IEP, such as Speech or OT.
-        </Text>
+        <EmptyState
+          icon="clipboard-outline"
+          body="No services yet. Add each service from the IEP, such as Speech or OT."
+        />
       ) : null}
       {list.map((s) => (
         <Pressable
@@ -52,8 +56,19 @@ export function ServicesScreen({
           accessibilityRole="button"
           accessibilityLabel={`Edit ${s.name}, ${s.minutesRequired} minutes ${frequencyLabel(s.frequency)}`}
           onPress={() => onEdit(s.id)}
-          style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}
+          style={[
+            styles.row,
+            {
+              backgroundColor: c.surface,
+              borderColor: c.border,
+              borderWidth: scheme === 'dark' ? 1 : 0,
+            },
+            scheme === 'light' ? elevation.card : null,
+          ]}
         >
+          <View style={[styles.tile, { backgroundColor: c.primaryTint }]}>
+            <Ionicons name={serviceIconName(s.name)} size={22} color={c.primary} />
+          </View>
           <View style={styles.rowText}>
             <Text style={[styles.rowTitle, { color: c.text }]}>{s.name}</Text>
             <Text style={[styles.rowSub, { color: c.textSecondary }]}>
@@ -61,7 +76,7 @@ export function ServicesScreen({
               {s.provider ? ` · ${s.provider}` : ''}
             </Text>
           </View>
-          <Text style={{ color: c.textSecondary, ...typography.headline }}>{'›'}</Text>
+          <Ionicons name="chevron-forward" size={20} color={c.textSecondary} />
         </Pressable>
       ))}
     </FormScreen>
@@ -69,11 +84,15 @@ export function ServicesScreen({
 }
 
 const styles = StyleSheet.create({
-  title: { ...typography.title1 },
-  empty: { ...typography.body },
+  tile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   row: {
     minHeight: 64,
-    borderWidth: 1,
     borderRadius: radii.lg,
     padding: spacing.lg,
     flexDirection: 'row',

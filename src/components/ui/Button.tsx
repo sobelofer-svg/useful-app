@@ -1,6 +1,7 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, type ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
-import { radii, spacing, touchTarget, typography } from '@/theme/tokens';
+import { elevation, radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 type Variant = 'primary' | 'secondary' | 'text' | 'destructive';
@@ -12,6 +13,8 @@ type Props = {
   disabled?: boolean;
   loading?: boolean;
   compact?: boolean;
+  /** Optional Ionicons glyph shown before the label (decorative). */
+  icon?: keyof typeof Ionicons.glyphMap;
   accessibilityLabel?: string;
   testID?: string;
   style?: ViewStyle;
@@ -24,28 +27,33 @@ export function Button({
   disabled,
   loading,
   compact,
+  icon,
   accessibilityLabel,
   testID,
   style,
 }: Props) {
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
   const off = disabled || loading;
 
   const base = { bg: 'transparent', pressed: c.primaryTint, border: 'transparent', fg: c.primary };
   if (variant === 'primary') {
     Object.assign(base, { bg: c.primary, pressed: c.primaryPressed, fg: c.textOnPrimary });
   } else if (variant === 'secondary') {
-    Object.assign(base, { bg: c.surface, border: c.primary });
+    // Tinted fill, no border: calmer than an outlined button.
+    Object.assign(base, { bg: c.primaryTint, pressed: c.track });
   } else if (variant === 'destructive') {
     Object.assign(base, { bg: c.surface, border: c.error, fg: c.error, pressed: c.primaryTint });
   }
   if (disabled) {
     Object.assign(base, {
-      bg: variant === 'primary' ? c.disabledBg : base.bg,
-      border: variant === 'primary' || variant === 'text' ? 'transparent' : c.disabledText,
+      bg: variant === 'primary' || variant === 'secondary' ? c.disabledBg : base.bg,
+      border: variant === 'destructive' ? c.disabledText : 'transparent',
       fg: c.disabledText,
     });
   }
+
+  const pill = variant === 'primary' || variant === 'secondary';
+  const lift = variant === 'primary' && scheme === 'light' && !off ? elevation.button : null;
 
   return (
     <Pressable
@@ -59,18 +67,23 @@ export function Button({
       style={({ pressed }) => [
         styles.base,
         compact && styles.compact,
+        { borderRadius: pill ? radii.pill : radii.md },
         {
           backgroundColor: pressed && !off ? base.pressed : base.bg,
           borderColor: base.border,
-          borderWidth: variant === 'secondary' || variant === 'destructive' ? 1 : 0,
+          borderWidth: variant === 'destructive' ? 1 : 0,
         },
+        lift,
         style,
       ]}
     >
       {loading ? (
         <ActivityIndicator color={base.fg} />
       ) : (
-        <Text style={[styles.label, { color: base.fg }]}>{label}</Text>
+        <View style={styles.content}>
+          {icon ? <Ionicons name={icon} size={compact ? 18 : 20} color={base.fg} /> : null}
+          <Text style={[styles.label, { color: base.fg }]}>{label}</Text>
+        </View>
       )}
     </Pressable>
   );
@@ -79,11 +92,11 @@ export function Button({
 const styles = StyleSheet.create({
   base: {
     minHeight: 52,
-    borderRadius: radii.md,
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
   compact: { minHeight: touchTarget.min, minWidth: 64, paddingHorizontal: spacing.lg },
+  content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
   label: { ...typography.button },
 });

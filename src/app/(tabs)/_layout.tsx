@@ -1,19 +1,32 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, Tabs, useRouter } from 'expo-router';
 import { Pressable, type ColorValue } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useRepos } from '@/db/RepoContext';
 import { useTheme } from '@/theme/useTheme';
 
-const icon = (name: keyof typeof Ionicons.glyphMap) =>
-  function TabIcon({ color, size }: { color: ColorValue; size: number }) {
-    return <Ionicons name={name} color={color as string} size={size} />;
+type IconName = keyof typeof Ionicons.glyphMap;
+
+/** Filled glyph when the tab is focused, outline otherwise. */
+const icon = (filled: IconName, outline: IconName) =>
+  function TabIcon({
+    color,
+    size,
+    focused,
+  }: {
+    color: ColorValue;
+    size: number;
+    focused: boolean;
+  }) {
+    return <Ionicons name={focused ? filled : outline} color={color as string} size={size} />;
   };
 
 export default function TabsLayout() {
   const repos = useRepos();
   const router = useRouter();
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
 
   // First-time users go through consent and child setup; everyone else sees the tabs.
   // Read on every render (SQLite is synchronous); the flow ends with router.replace('/').
@@ -25,9 +38,19 @@ export default function TabsLayout() {
       screenOptions={{
         tabBarActiveTintColor: c.primary,
         tabBarInactiveTintColor: c.textSecondary,
-        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.border },
+        tabBarStyle: {
+          backgroundColor: c.surface,
+          borderTopColor: c.border,
+          height: 70 + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: Math.max(insets.bottom, 8),
+        },
+        tabBarLabelStyle: { fontWeight: '600', fontSize: 12 },
         headerStyle: { backgroundColor: c.background },
         headerTintColor: c.text,
+        headerTitleStyle: { fontWeight: '800', fontSize: 28, letterSpacing: -0.4 },
+        headerTitleAlign: 'left',
+        tabBarIconStyle: { marginBottom: 2 },
         headerShadowVisible: false,
       }}
     >
@@ -35,7 +58,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: icon('home-outline'),
+          tabBarIcon: icon('home', 'home-outline'),
           headerRight: () => (
             <Pressable
               accessibilityRole="button"
@@ -56,11 +79,11 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="timeline"
-        options={{ title: 'Timeline', tabBarIcon: icon('list-outline') }}
+        options={{ title: 'Timeline', tabBarIcon: icon('time', 'time-outline') }}
       />
       <Tabs.Screen
         name="report"
-        options={{ title: 'Report', tabBarIcon: icon('document-text-outline') }}
+        options={{ title: 'Report', tabBarIcon: icon('document-text', 'document-text-outline') }}
       />
     </Tabs>
   );
