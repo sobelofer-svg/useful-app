@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -5,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { FormScreen } from '@/components/ui/Screen';
 import { NotLegalAdvice } from '@/components/NotLegalAdvice';
 import { useRepos } from '@/db/RepoContext';
-import { radii, spacing, touchTarget, typography } from '@/theme/tokens';
+import { elevation, radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 export const CONSENT_LABEL =
@@ -13,7 +14,7 @@ export const CONSENT_LABEL =
 
 export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
   const repos = useRepos();
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
   const [checked, setChecked] = useState(false);
 
   const cont = () => {
@@ -34,6 +35,17 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
         </>
       }
     >
+      <View
+        style={[
+          styles.mark,
+          { backgroundColor: c.primary },
+          scheme === 'light' ? elevation.button : null,
+        ]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Ionicons name="checkmark-done" size={44} color={c.textOnPrimary} />
+      </View>
       <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
         Welcome
       </Text>
@@ -41,7 +53,18 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
         Keep a record of the services in your child&apos;s IEP. Log each session, see minutes
         promised next to minutes logged, and export a dated PDF for meetings.
       </Text>
-      <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: c.surface,
+            borderColor: c.border,
+            borderWidth: scheme === 'dark' ? 1 : 0,
+          },
+          scheme === 'light' ? elevation.card : null,
+        ]}
+      >
+        <Ionicons name="lock-closed-outline" size={22} color={c.primary} />
         <Text style={[styles.cardTitle, { color: c.text }]}>Your data stays on your phone</Text>
         <Text style={[styles.cardBody, { color: c.textSecondary }]}>
           Everything you enter is stored on this device only. There are no accounts and no servers
@@ -79,7 +102,15 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
 const styles = StyleSheet.create({
   title: { ...typography.largeTitle },
   body: { ...typography.body },
-  card: { borderWidth: 1, borderRadius: radii.lg, padding: spacing.lg, gap: spacing.xs },
+  mark: {
+    width: 88,
+    height: 88,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+  },
+  card: { borderRadius: radii.lg, padding: spacing.lg, gap: spacing.sm },
   cardTitle: { ...typography.headline },
   cardBody: { ...typography.subhead },
   consentRow: {

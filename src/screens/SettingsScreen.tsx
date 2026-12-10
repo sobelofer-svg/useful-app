@@ -1,5 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Children, useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Alert,
   AppState,
@@ -42,20 +43,41 @@ import { todayYmd } from '@/lib/dates';
 import { openUrl } from '@/lib/openUrl';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { useSaveGuard } from '@/lib/useSaveGuard';
-import { radii, spacing, touchTarget, typography } from '@/theme/tokens';
+import { elevation, radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
+  const items = Children.toArray(children);
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textSecondary }]}>
         {title}
       </Text>
-      <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-        {children}
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: c.surface,
+            borderColor: c.border,
+            borderWidth: scheme === 'dark' ? 1 : 0,
+          },
+          scheme === 'light' ? elevation.card : null,
+        ]}
+      >
+        {items.map((child, i) => (
+          <View key={i}>
+            {i > 0 ? (
+              <View
+                style={[styles.divider, { backgroundColor: c.border }]}
+                importantForAccessibility="no"
+              />
+            ) : null}
+            {child}
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -82,8 +104,9 @@ function LinkRow({
       onPress={onPress}
       style={styles.row}
     >
-      <Text style={[styles.rowLabel, { color: c.text }]}>{label}</Text>
+      <Text style={[styles.rowLabel, styles.linkLabel, { color: c.text }]}>{label}</Text>
       {detail ? <Text style={[styles.rowDetail, { color: c.textSecondary }]}>{detail}</Text> : null}
+      {onPress ? <Ionicons name="chevron-forward" size={18} color={c.textSecondary} /> : null}
     </Pressable>
   );
 }
@@ -495,8 +518,15 @@ export function SettingsScreen({
 
 const styles = StyleSheet.create({
   section: { gap: spacing.sm },
-  sectionTitle: { ...typography.footnote, textTransform: 'uppercase' },
-  card: { borderWidth: 1, borderRadius: radii.lg, overflow: 'hidden' },
+  sectionTitle: {
+    ...typography.caption,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    paddingHorizontal: spacing.xs,
+  },
+  // No overflow:hidden: it would clip the light-mode shadow. Row backgrounds are transparent.
+  card: { borderRadius: radii.lg },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
   row: {
     minHeight: touchTarget.android,
     paddingHorizontal: spacing.lg,
@@ -508,6 +538,7 @@ const styles = StyleSheet.create({
   },
   rowText: { flex: 1, gap: spacing.xxs },
   rowLabel: { ...typography.body },
+  linkLabel: { flex: 1 },
   rowDetail: { ...typography.callout },
   hint: { ...typography.footnote },
   fields: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },

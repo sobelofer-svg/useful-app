@@ -4,6 +4,7 @@ import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { ChoiceChips } from '@/components/ui/ChoiceChips';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { useRepos } from '@/db/RepoContext';
 import type { Contact, ContactType, Service, Session } from '@/db/schema';
 import { contactTypeLabel } from '@/features/contactForm';
@@ -102,6 +103,7 @@ export function TimelineScreen({
     <View style={styles.header}>
       <Button
         label="Add contact"
+        icon="add"
         accessibilityLabel="Add school contact"
         onPress={onAddContact}
         testID="add-contact"
@@ -142,12 +144,14 @@ export function TimelineScreen({
 
   const empty =
     allItems.length === 0 ? (
-      <EmptyState
+      <TimelineEmpty
+        icon="time-outline"
         title="No sessions logged yet"
         body="Sessions and school contacts you add will appear here."
       />
     ) : (
-      <EmptyState
+      <TimelineEmpty
+        icon="funnel-outline"
         title="Nothing matches these filters"
         body="Try a different service or type."
         action={
@@ -193,15 +197,21 @@ export function TimelineScreen({
   );
 }
 
-function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
-  const { c } = useTheme();
+function TimelineEmpty({
+  icon,
+  title,
+  body,
+  action,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  body: string;
+  action?: ReactNode;
+}) {
   return (
-    <View style={styles.empty}>
-      <Ionicons name="list-outline" size={48} color={c.textSecondary} />
-      <Text style={[styles.emptyTitle, { color: c.text }]}>{title}</Text>
-      <Text style={[styles.emptyBody, { color: c.textSecondary }]}>{body}</Text>
+    <EmptyState icon={icon} title={title} body={body}>
       {action}
-    </View>
+    </EmptyState>
   );
 }
 
@@ -280,7 +290,9 @@ function TimelineRow({
       style={[styles.row, shape]}
       testID={`row-${item.key}`}
     >
-      <Ionicons name={CONTACT_ICONS[contact.type]} size={24} color={c.textSecondary} />
+      <View style={[styles.tile, { backgroundColor: c.primaryTint }]}>
+        <Ionicons name={CONTACT_ICONS[contact.type]} size={22} color={c.primary} />
+      </View>
       <View style={styles.flex}>
         <Text style={[styles.rowTitle, { color: c.text }]}>{type} contact</Text>
         <Text style={[styles.rowSub, { color: c.textSecondary }]}>
@@ -302,7 +314,14 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: spacing.lg, flexGrow: 1 },
   header: { gap: spacing.md, marginBottom: spacing.sm },
-  month: { ...typography.footnote, marginTop: spacing.lg, marginBottom: spacing.sm },
+  month: {
+    ...typography.caption,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    marginTop: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.xs,
+  },
   row: {
     minHeight: 64,
     flexDirection: 'row',
@@ -313,25 +332,22 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderRightWidth: 1,
   },
+  tile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   rowTitle: { ...typography.headline },
   rowSub: { ...typography.subhead },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
   },
-  badgeText: { ...typography.caption },
-  empty: {
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.xxl,
-    maxWidth: 320,
-    alignSelf: 'center',
-    width: '100%',
-  },
-  emptyTitle: { ...typography.title2, textAlign: 'center' },
-  emptyBody: { ...typography.body, textAlign: 'center' },
+  badgeText: { ...typography.footnote, fontWeight: '600' },
 });

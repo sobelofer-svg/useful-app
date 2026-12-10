@@ -13,6 +13,7 @@ import { clearOldBackups } from '@/features/backupFiles';
 import { EntitlementsProvider } from '@/features/EntitlementsProvider';
 import { rescheduleReminderOnStart } from '@/features/reminders';
 import { clearOldReports } from '@/features/exportReport';
+import { useTheme } from '@/theme/useTheme';
 
 const repos = createRepositories(db);
 
@@ -21,6 +22,7 @@ clearOldReports();
 clearOldBackups();
 
 export default function RootLayout() {
+  const { c } = useTheme();
   const { success, error } = useMigrations(db, migrations);
 
   // Keep the weekly reminder scheduled (the system can drop it); safe to repeat.
@@ -48,7 +50,16 @@ export default function RootLayout() {
       <RepoProvider repos={repos}>
         <EntitlementsProvider>
           <AppLockGate>
-            <Stack screenOptions={{ headerShown: false }}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                headerStyle: { backgroundColor: c.background },
+                headerTintColor: c.primary,
+                headerTitleStyle: { color: c.text, fontWeight: '700', fontSize: 20 },
+                headerShadowVisible: false,
+                contentStyle: { backgroundColor: c.background },
+              }}
+            >
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
               <Stack.Screen

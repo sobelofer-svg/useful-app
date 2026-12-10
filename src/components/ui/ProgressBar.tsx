@@ -44,7 +44,7 @@ export function ProgressRow({ title, a11yName, logged, promised }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { gap: spacing.xs },
+  row: { gap: spacing.sm },
   head: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   title: { ...typography.subhead },
   value: {
@@ -53,6 +53,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     flexShrink: 1,
   },
-  track: { height: 8, borderRadius: radii.pill, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: radii.pill },
+  track: { height: 10, borderRadius: radii.pill, overflow: 'hidden' },
+  fill: { height: 10, borderRadius: radii.pill },
 });

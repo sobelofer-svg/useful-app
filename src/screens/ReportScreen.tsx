@@ -5,6 +5,7 @@ import { NotLegalAdvice } from '@/components/NotLegalAdvice';
 import { Button } from '@/components/ui/Button';
 import { ChoiceChips } from '@/components/ui/ChoiceChips';
 import { DateField } from '@/components/ui/DateField';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { useRepos } from '@/db/RepoContext';
 import type { Child, Contact, Service, Session } from '@/db/schema';
 import { useEntitlements } from '@/features/entitlementsContext';
@@ -137,14 +138,11 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
       <NotLegalAdvice />
 
       {loaded === null ? (
-        <Text style={[styles.body, { color: c.textSecondary }]}>
-          Add a child and services to see a report.
-        </Text>
+        <EmptyState icon="document-text-outline" body="Add a child and services to see a report." />
       ) : (
         <>
           <ChoiceChips
-            label="Date range"
-            options={RANGE_OPTIONS}
+            label="Date range"            options={RANGE_OPTIONS}
             value={choice}
             onChange={setChoice}
           />
@@ -185,11 +183,14 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
                 </Text>
               ) : null}
               {data.rows.length === 0 ? (
-                <Text style={[styles.body, { color: c.textSecondary }]}>
-                  {data.hasServices
-                    ? 'No services have entries in this range.'
-                    : 'No services are set up yet.'}
-                </Text>
+                <EmptyState
+                  icon="document-text-outline"
+                  body={
+                    data.hasServices
+                      ? 'No services have entries in this range.'
+                      : 'No services are set up yet.'
+                  }
+                />
               ) : (
                 data.rows.map((row) => (
                   <ServiceSummaryCard key={row.serviceId} row={row} dark={scheme === 'dark'} />
@@ -261,7 +262,7 @@ function ServiceSummaryCard({ row, dark }: { row: ReportRow; dark: boolean }) {
       testID={`summary-${row.serviceId}`}
       style={[
         styles.card,
-        { backgroundColor: c.surface, borderColor: c.border },
+        { backgroundColor: c.surface, borderColor: c.border, borderWidth: dark ? 1 : 0 },
         dark ? null : elevation.card,
       ]}
     >
@@ -291,12 +292,11 @@ const styles = StyleSheet.create({
   body: { ...typography.callout },
   range: { ...typography.subhead },
   foot: { ...typography.footnote },
-  card: { borderWidth: 1, borderRadius: radii.lg, padding: spacing.lg, gap: spacing.sm },
+  card: { borderRadius: radii.lg, padding: spacing.lg, gap: spacing.sm },
   cardTitle: { ...typography.headline },
   detail: { ...typography.footnote },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
   lineLabel: { ...typography.subhead, flexShrink: 1 },
   lineValue: { ...typography.subhead, fontVariant: ['tabular-nums'] },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  toggleLabel: { ...typography.body },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },  toggleLabel: { ...typography.body },
 });
