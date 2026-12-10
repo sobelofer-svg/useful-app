@@ -1,5 +1,4 @@
 import Purchases, {
-  DEVICE_IDENTIFIER_COLLECTION_MODE,
   PACKAGE_TYPE,
   PURCHASES_ERROR_CODE,
   type CustomerInfo,
@@ -65,8 +64,8 @@ function createLiveClient(apiKey: string): PurchasesClient {
     apiKey,
     // Anonymous: no appUserID is given, so RevenueCat generates a random one.
     diagnosticsEnabled: false,
-    // Keep identifiers to the minimum the store receipts need; nothing for advertising.
-    deviceIdentifierCollectionMode: DEVICE_IDENTIFIER_COLLECTION_MODE.FUNCTIONAL,
+    // No advertising identifiers or attributes are ever set. Pinned to SDK 11.x because
+    // 12.x's iOS pod (PurchasesHybridCommon 21.x) is not on CocoaPods trunk yet.
   });
   let packages = new Map<string, PurchasesPackage>();
 
