@@ -25,6 +25,7 @@ const COMPARISON: { feature: string; free: string; paid: string }[] = [
   { feature: 'Restore a backup file', free: 'Yes', paid: 'Yes' },
   { feature: 'Services', free: '1', paid: 'Unlimited' },
   { feature: 'PDF export', free: 'No', paid: 'Yes' },
+  { feature: 'Meeting prep sheet (PDF)', free: 'No', paid: 'Yes' },
   { feature: 'Backup file export', free: 'No', paid: 'Yes' },
 ];
 
