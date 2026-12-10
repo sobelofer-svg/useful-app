@@ -15,6 +15,7 @@ import {
 
 import { DeleteAllModal } from '@/components/DeleteAllModal';
 import { NotLegalAdvice } from '@/components/NotLegalAdvice';
+import { WebComingSoon } from '@/components/WebComingSoon';
 import { Button } from '@/components/ui/Button';
 import { ChoiceChips } from '@/components/ui/ChoiceChips';
 import { FormScreen } from '@/components/ui/Screen';
@@ -373,6 +374,8 @@ export function SettingsScreen({
 
   return (
     <FormScreen>
+      <WebComingSoon />
+
       <Section title="Reminders">
         <SwitchRow
           testID="reminder-switch"
