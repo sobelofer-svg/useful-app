@@ -2,7 +2,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
-import { clearOldReports, exportReportPdf } from '../exportReport';
+import { clearOldReports, exportPrepSheetPdf, exportReportPdf } from '../exportReport';
 import type { ReportData } from '../reportData';
 
 const mockFs: { files: Set<string>; failMove: boolean } = { files: new Set(), failMove: false };
@@ -125,4 +125,29 @@ it('keeps the report after a successful share', async () => {
 it('clears old reports on app start', () => {
   clearOldReports();
   expect([...mockFs.files]).toEqual(['cache/other.txt']);
+});
+
+describe('exportPrepSheetPdf', () => {
+  it('prints the one-page sheet with a dated name and shares it', async () => {
+    await exportPrepSheetPdf(data, { generatedOn: '2026-12-09' });
+    const html = jest.mocked(Print.printToFileAsync).mock.calls[0][0]!.html!;
+    expect(html).toContain('IEP meeting prep sheet');
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(
+      'cache/IEP-meeting-prep-2026-12-09.pdf',
+      expect.objectContaining({
+        mimeType: 'application/pdf',
+        dialogTitle: 'IEP meeting prep sheet',
+      }),
+    );
+    // Older exports of either kind are cleared.
+    expect(mockFs.files.has('cache/IEP-report-2026-11-01.pdf')).toBe(false);
+  });
+
+  it('fails before printing when sharing is unavailable', async () => {
+    jest.mocked(Sharing.isAvailableAsync).mockResolvedValue(false);
+    await expect(exportPrepSheetPdf(data, { generatedOn: '2026-12-09' })).rejects.toThrow(
+      'Sharing is not available',
+    );
+    expect(Print.printToFileAsync).not.toHaveBeenCalled();
+  });
 });

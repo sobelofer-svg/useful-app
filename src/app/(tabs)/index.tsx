@@ -17,6 +17,7 @@ export default function HomeRoute() {
         })
       }
       onAddService={() => router.push('/service-edit')}
+      onSetUpReminder={() => router.push('/settings')}
     />
   );
 }

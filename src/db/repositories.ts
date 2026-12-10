@@ -34,6 +34,8 @@ export const SETTING_KEYS = [
   'reminderEnabled',
   'reminderDay',
   'reminderTime',
+  /** 'true' once the parent closed the Home card that suggests the weekly reminder. */
+  'reminderNudgeDismissed',
   'appLockEnabled',
   'schemaVersion',
   /** Last known paid-plan status ('true'/'false'), used until the store answers. */

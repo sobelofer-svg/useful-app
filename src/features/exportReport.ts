@@ -5,9 +5,14 @@ import { Platform } from 'react-native';
 
 import type { ReportData } from './reportData';
 import { PAGE_MARGIN_PX, buildReportHtml } from './reportPdf';
+import { buildPrepSheetHtml } from './prepSheet';
 import { loadReportPhotos } from './reportPhotos';
 
 export const reportFileName = (generatedOn: string) => `IEP-report-${generatedOn}.pdf`;
+export const prepSheetFileName = (generatedOn: string) => `IEP-meeting-prep-${generatedOn}.pdf`;
+
+/** Every PDF this app writes to the cache. */
+const EXPORT_NAME = /^IEP-(report|meeting-prep)-.*\.pdf$/;
 
 /** US Letter at 72 points per inch, the expo-print default. */
 const PAGE = { width: 612, height: 792 };
@@ -17,7 +22,7 @@ export function clearOldReports() {
   try {
     const dir = new Directory(Paths.cache);
     for (const item of dir.list()) {
-      if (item instanceof File && /^IEP-report-.*\.pdf$/.test(item.name)) item.delete();
+      if (item instanceof File && EXPORT_NAME.test(item.name)) item.delete();
     }
   } catch {
     // Best effort.
@@ -48,6 +53,26 @@ export async function exportReportPdf(
     atPageMargin: isAndroid,
   });
 
+  await printAndShare(html, reportFileName(options.generatedOn), 'IEP services report');
+  return { photosOmitted: loaded.omitted };
+}
+
+/** Same flow for the one-page meeting prep sheet. Photos are never included. */
+export async function exportPrepSheetPdf(
+  data: ReportData,
+  options: { generatedOn: string },
+): Promise<void> {
+  if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available');
+  const html = buildPrepSheetHtml({
+    data,
+    generatedOn: options.generatedOn,
+    atPageMargin: Platform.OS === 'android',
+  });
+  await printAndShare(html, prepSheetFileName(options.generatedOn), 'IEP meeting prep sheet');
+}
+
+/** Prints to a PDF, gives it a dated name in the cache and opens the share sheet. */
+async function printAndShare(html: string, fileName: string, dialogTitle: string): Promise<void> {
   const printed = await Print.printToFileAsync({
     html,
     ...PAGE,
@@ -61,7 +86,7 @@ export async function exportReportPdf(
   });
 
   clearOldReports();
-  const target = new File(Paths.cache, reportFileName(options.generatedOn));
+  const target = new File(Paths.cache, fileName);
   const source = new File(printed.uri);
   try {
     if (target.exists) target.delete();
@@ -80,7 +105,7 @@ export async function exportReportPdf(
     await Sharing.shareAsync(target.uri, {
       mimeType: 'application/pdf',
       UTI: 'com.adobe.pdf',
-      dialogTitle: 'IEP services report',
+      dialogTitle,
     });
   } catch (error) {
     // Sharing failed: do not leave the report behind. After a successful share the file is
@@ -92,5 +117,4 @@ export async function exportReportPdf(
     }
     throw error;
   }
-  return { photosOmitted: loaded.omitted };
 }
