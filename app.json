@@ -54,6 +54,12 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "owner": "morganbuildss-team",
+    "extra": {
+      "eas": {
+        "projectId": "35310dbf-0efb-4df7-8af1-97a5d6473150"
+      }
     }
   }
 }
