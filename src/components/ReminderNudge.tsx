@@ -1,9 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Button } from '@/components/ui/Button';
-import { radii, spacing, typography } from '@/theme/tokens';
+import { elevation, radii, spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
+
+const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+/** Friday: the reminder's default day, highlighted as an example. */
+const EXAMPLE_DAY = 5;
 
 /** Gentle, dismissible suggestion to turn on the weekly reminder. Shown once until closed. */
 export function ReminderNudge({
@@ -13,53 +16,110 @@ export function ReminderNudge({
   onSetUp: () => void;
   onDismiss: () => void;
 }) {
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
+  const hidden = {
+    pointerEvents: 'none' as const,
+    importantForAccessibility: 'no-hide-descendants' as const,
+    accessibilityElementsHidden: true,
+  };
   return (
-    <View testID="reminder-nudge" style={[styles.card, { backgroundColor: c.primaryTint }]}>
-      <View style={[styles.tile, { backgroundColor: c.primary }]}>
-        <Ionicons name="notifications-outline" size={24} color={c.textOnPrimary} />
-      </View>
-      <View style={styles.text}>
+    <View style={[styles.shadow, scheme === 'light' ? elevation.card : null]}>
+      <View testID="reminder-nudge" style={[styles.card, { backgroundColor: c.hero }]}>
+        {/* Decorative rings, matching the Home header. */}
+        <View {...hidden} style={[styles.ringLg, { borderColor: c.heroTile }]} />
+        <View {...hidden} style={[styles.ringSm, { backgroundColor: c.heroTile }]} />
+
         <View style={styles.head}>
-          <Text style={[styles.title, { color: c.text }]}>Weekly reminder</Text>
+          <View style={[styles.bell, { backgroundColor: c.heroTile }]} {...hidden}>
+            <Ionicons name="notifications" size={22} color={c.onHero} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={[styles.eyebrow, { color: c.onHeroMuted }]}>TIP</Text>
+            <Text style={[styles.title, { color: c.onHero }]}>A gentle weekly nudge</Text>
+          </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close weekly reminder suggestion"
             hitSlop={12}
             onPress={onDismiss}
             testID="reminder-nudge-close"
+            style={[styles.close, { backgroundColor: c.heroTile }]}
           >
-            <Ionicons name="close" size={20} color={c.textSecondary} />
+            <Ionicons name="close" size={16} color={c.onHero} />
           </Pressable>
         </View>
-        <Text style={[styles.body, { color: c.textSecondary }]}>
-          Get one quiet reminder a week to log sessions. You pick the day and time.
+
+        <Text style={[styles.body, { color: c.onHeroMuted }]}>
+          One quiet reminder a week to log sessions. You pick the day and time.
         </Text>
-        <Button
-          label="Set up reminder"
-          variant="secondary"
-          compact
+
+        <View style={styles.week} {...hidden}>
+          {DAYS.map((d, i) => {
+            const on = i === EXAMPLE_DAY;
+            return (
+              <View key={i} style={[styles.day, { backgroundColor: on ? c.onHero : c.heroTile }]}>
+                <Text style={[styles.dayText, { color: on ? c.hero : c.onHero }]}>{d}</Text>
+              </View>
+            );
+          })}
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Set up weekly reminder"
           onPress={onSetUp}
-          style={styles.button}
           testID="reminder-nudge-setup"
-        />
+          style={({ pressed }) => [
+            styles.cta,
+            { backgroundColor: c.onHero, opacity: pressed ? 0.85 : 1 },
+          ]}
+        >
+          <Text style={[styles.ctaText, { color: c.hero }]}>Set up reminder</Text>
+          <Ionicons name="arrow-forward" size={18} color={c.hero} />
+        </Pressable>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radii.lg,
-    alignItems: 'flex-start',
+  flex: { flex: 1 },
+  shadow: { borderRadius: radii.lg },
+  card: { borderRadius: radii.lg, padding: spacing.xl, gap: spacing.md, overflow: 'hidden' },
+  ringLg: {
+    position: 'absolute',
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    borderWidth: 20,
+    right: -90,
+    bottom: -110,
   },
-  tile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  text: { flex: 1, gap: spacing.sm },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { ...typography.headline },
+  ringSm: { position: 'absolute', width: 56, height: 56, borderRadius: 28, right: 64, top: -24 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  bell: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  eyebrow: { ...typography.caption, fontWeight: '700', letterSpacing: 1.2 },
+  title: { ...typography.headline, fontSize: 19 },
+  close: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   body: { ...typography.subhead },
-  button: { alignSelf: 'flex-start' },
+  week: { flexDirection: 'row', gap: 6 },
+  day: { flex: 1, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  dayText: { ...typography.footnote, fontWeight: '700' },
+  cta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radii.pill,
+  },
+  ctaText: { ...typography.headline },
 });

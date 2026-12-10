@@ -109,7 +109,8 @@ describe('buildPrepSheetData', () => {
 describe('buildPrepSheetHtml', () => {
   it('has the title, facts, sections and question lines', () => {
     const out = html();
-    expect(out).toContain('<h1>IEP meeting prep sheet</h1>');
+    expect(out).toContain('<h1>Meeting prep sheet</h1>');
+    expect(out).toContain('<title>IEP meeting prep sheet</title>');
     expect(out).toContain('Minutes promised and logged');
     expect(out).toContain('Sessions not logged as delivered');
     expect(out).toContain('My recent notes');
