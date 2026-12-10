@@ -1,9 +1,13 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 
+import { PRIVACY_POLICY_URL, TERMS_URL } from '@/config';
 import { makeRepos } from '@/test/makeRepos';
 import { renderWithRepos } from '@/test/render';
 
+import { openUrl } from '@/lib/openUrl';
 import { WelcomeScreen } from '../WelcomeScreen';
+
+jest.mock('@/lib/openUrl', () => ({ openUrl: jest.fn() }));
 
 it('keeps Continue disabled until consent is checked, then stores consentAcceptedAt', async () => {
   const repos = makeRepos();
@@ -21,4 +25,14 @@ it('keeps Continue disabled until consent is checked, then stores consentAccepte
   await fireEvent.press(screen.getByTestId('continue'));
   expect(onContinue).toHaveBeenCalledTimes(1);
   expect(repos.setting.get('consentAcceptedAt')).toBeTruthy();
+});
+
+it('opens the Terms of Use and Privacy Policy links', async () => {
+  await renderWithRepos(<WelcomeScreen onContinue={jest.fn()} />, makeRepos());
+
+  await fireEvent.press(screen.getByRole('link', { name: 'Terms of Use' }));
+  expect(openUrl).toHaveBeenLastCalledWith(TERMS_URL);
+
+  await fireEvent.press(screen.getByRole('link', { name: 'Privacy Policy' }));
+  expect(openUrl).toHaveBeenLastCalledWith(PRIVACY_POLICY_URL);
 });
