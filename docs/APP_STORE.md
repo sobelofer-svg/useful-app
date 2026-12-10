@@ -87,16 +87,18 @@ EAS manages certificates and profiles for you. On the first production build, ru
 
 Fill these in App Store Connect, under the app's version page.
 
+**Ready-to-paste text for every field (Apple and Google), with character counts, review notes and a wording checklist: see [STORE_LISTING.md](STORE_LISTING.md).** The table below only lists the fields. If it disagrees with STORE_LISTING.md, STORE_LISTING.md wins.
+
 | Field | Limit | Suggested content |
 |---|---|---|
 | Name | 30 | Minutelle: IEP Service Log |
-| Subtitle | 30 | Log IEP services and minutes |
-| Promotional text | 170 | Optional. Can be changed any time |
-| Description | 4000 | Plain facts: what the app does, data stays on your phone, not legal advice |
-| Keywords | 100 | IEP, special education, therapy log, speech, OT, services tracker, 504 |
-| Support URL | required | Your support page |
-| Marketing URL | optional | Your website |
-| Privacy Policy URL | required | Hosted privacy policy |
+| Subtitle | 30 | See STORE_LISTING.md |
+| Promotional text | 170 | See STORE_LISTING.md. Can be changed any time |
+| Description | 4000 | See STORE_LISTING.md |
+| Keywords | 100 bytes | See STORE_LISTING.md |
+| Support URL | required | https://iep-minutes.netlify.app |
+| Marketing URL | optional | https://iep-minutes.netlify.app |
+| Privacy Policy URL | required | https://iep-minutes.netlify.app/privacy/ |
 | Copyright | required | The current year and your LLC |
 | Category | | Primary: Productivity. Secondary: Education (your choice) |
 
@@ -111,7 +113,7 @@ Description rules for this app:
 Source: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications (checked 2026-12-09).
 
 - iPhone: at least one screenshot for the "iPhone with Dynamic Island (medium display)" size. Accepted sizes in portrait: 1179 x 2556 or 1206 x 2622.
-- iPad: only needed if the app supports iPad. Expo apps support iPad by default unless `ios.supportsTablet` is false. CHECK this and decide. If iPad is on, you need 13-inch screenshots: 2064 x 2752 or 2048 x 2732.
+- iPad: not needed. `app.json` has `ios.supportsTablet` set to false (checked 2026-12-10). If you turn iPad on later, you need 13-inch screenshots: 2064 x 2752 or 2048 x 2732.
 - Up to 10 per size. Formats: .jpeg, .jpg, .png. No alpha channel.
 - Apple scales the largest size down for smaller devices if your UI is the same.
 - Use demo data only, never a real child's name. Show Home, Log session, Timeline and Report.
@@ -140,7 +142,7 @@ Where: App Store Connect, App Information, Age Rating. Suggested answers (check 
 | Mature themes, sexuality or nudity, violence | None |
 | Chance-based activities | None |
 
-Then set the age rating to 18+ if Apple lets you choose a higher rating than the questionnaire produces. CHECK: in App Store Connect, look for the "override" or "higher age rating" option. If the questionnaire yields a lower rating, the 18+ requirement is still enforced by the consent screen ("I am a parent or guardian aged 18 or over"), and the plan's 18+ goal should be raised with the owner.
+Expect a low result such as 4+. The age rating describes the app's content, not who may use it. The "parents 18+ only" rule is enforced by the consent screen ("I am a parent or guardian aged 18 or over") and the Terms. This matches `docs/legal/STORE_PRIVACY_ANSWERS.md`, which asks the lawyer to confirm. Do not raise the rating just to say 18+ unless the lawyer asks. See the age rating reasoning in [STORE_LISTING.md](STORE_LISTING.md).
 
 Note: do not choose "Made for Kids". This app is for parents.
 
@@ -159,13 +161,7 @@ RevenueCat is the exception. RevenueCat's page says it collects purchase history
 
 Decision for the owner: RevenueCat's required "Analytics" purpose on the label may look odd next to "no analytics" in our privacy policy. The wording in `docs/legal/PRIVACY_POLICY.md` explains that RevenueCat uses purchase data for subscription analytics only. Have the lawyer confirm.
 
-Answers to give:
-
-| Question | Answer |
-|---|---|
-| Do you or your third-party partners collect data? | Yes (purchase history, through RevenueCat) |
-| Purchases, Purchase History | Collected. Purposes: Analytics, App Functionality. Linked to identity: No (if anonymous IDs). Used for tracking: No |
-| Everything else | Not collected |
+**The full, current answers are in `docs/legal/STORE_PRIVACY_ANSWERS.md` (the source of truth). Use that file, not a copy here.** In short: collected is "Yes" for Purchases (purchase history) through RevenueCat, with purposes Analytics and App Functionality, not linked to identity (anonymous ID), not used for tracking. The Identifiers (User ID) type is an open question for the lawyer. Everything else is not collected.
 
 Also paste the privacy policy URL. Re-check the RevenueCat page whenever you change SDK settings.
 
@@ -184,8 +180,9 @@ The app stores information about a child, which can include disability-related d
 2. Contact name, phone, email: your details.
 3. Notes (suggested, plain language):
    - "The app has no accounts. On first launch, tick the consent box and continue. Add a child with any name, add a service, and log a session from the Home tab. Export PDF is on the Report tab."
-   - "Subscriptions are handled with Apple in-app purchase through RevenueCat. Free: one service. Paid: unlimited services, PDF export and backup."
+   - "Subscriptions are handled with Apple in-app purchase through RevenueCat. Free: one service. Paid: unlimited services, PDF export, meeting prep sheet and backup export."
    - "The app has no server. All data is stored on the device."
+   - A complete, longer version of these notes (sandbox steps, no audio, 18+) is in [STORE_LISTING.md](STORE_LISTING.md). Paste that one.
 4. Subscriptions must be submitted with the first app version. Attach them in the version page, In-App Purchases and Subscriptions.
 
 ### Common rejection reasons to avoid
@@ -241,7 +238,7 @@ The app stores information about a child, which can include disability-related d
    - Data safety (below)
    - Government apps: No
    - Financial features, Health apps declarations: answer No unless the form says otherwise. CHECK: the "Health apps" declaration. The app is not a medical or health app, but read the question text.
-3. Store listing: short description (80), full description (4000), icon 512 x 512 PNG, feature graphic 1024 x 500, phone screenshots. CHECK the current minimum screenshot count and sizes in Play Console, Store listing.
+3. Store listing: short description (80), full description (4000), icon 512 x 512 PNG, feature graphic 1024 x 500, phone screenshots (2 to 8, each side 320 to 3,840 px; checked 2026-12-10 at https://support.google.com/googleplay/android-developer/answer/9866151). Paste text from [STORE_LISTING.md](STORE_LISTING.md). Contact email: iepminutes@gmail.com.
 4. Create a release on the Internal testing track first, then Closed testing.
 5. Personal account only: run a closed test with 12 or more testers for 14 days in a row, then apply for production access in the Dashboard. Start recruiting testers early (parent groups). Keep the testers opted in the whole time.
 6. After production access is approved, create a Production release, send for review.
@@ -250,15 +247,15 @@ The app stores information about a child, which can include disability-related d
 
 Source: https://support.google.com/googleplay/android-developer/answer/10787469 (checked 2026-12-09). Google counts data as collected only when it is sent off the device, including by an SDK. Data that stays on the device is not disclosed.
 
+**The full, current answers are in `docs/legal/STORE_PRIVACY_ANSWERS.md` (the source of truth). Use that file, not a copy here.** In short, that file says:
+
 | Question | Answer |
 |---|---|
-| Does your app collect or share any required user data types? | The child's info, notes, photos and PDFs stay on the device, so none of those are collected. CHECK whether the RevenueCat SDK means you must declare Purchase history or Device or other IDs. RevenueCat's own Google Play guidance was not confirmed in this check. Look at RevenueCat's docs and declare what its SDK sends. |
-| Is all data encrypted in transit? | Yes (RevenueCat uses HTTPS) |
-| Can users request that data be deleted? | The app stores data only on the device. Users can delete everything in Settings, Delete all data, or by uninstalling. Purchase records at RevenueCat: give a contact email in the privacy policy |
-| Independent security review | No |
-| Privacy policy URL | Required |
-
-If RevenueCat counts as a service provider processing data only on your behalf, Google does not treat that as "sharing". Declare it as "collected" for Purchase history and App functionality if you decide it applies. Ask the lawyer.
+| Does your app collect or share any required user data types? | Yes. RevenueCat collects purchase history (Financial info), for App functionality and Analytics. Not "shared" if RevenueCat counts as a service provider (lawyer to confirm). The child's info, notes, photos and PDFs stay on the device and are not collected. Approximate location (IP-derived country) is an open question |
+| Is all data encrypted in transit? | Yes |
+| Can users request that data be deleted? | Yes. Settings, Delete all data, removes everything on the device. For purchase data, users write to iepminutes@gmail.com |
+| Families policy | Does not apply. Target audience is 18 and over |
+| Privacy policy URL | https://iep-minutes.netlify.app/privacy/ |
 
 ## Part 10. Final checklist
 
