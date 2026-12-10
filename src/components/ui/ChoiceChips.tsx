@@ -39,7 +39,7 @@ export function ChoiceChips<T extends string>({
                 segmented && styles.segment,
                 {
                   backgroundColor: selected ? c.primaryTint : c.surface,
-                  borderColor: selected ? c.primary : c.border,
+                  borderColor: selected ? c.primary : c.inputBorder,
                   opacity: o.disabled ? 0.4 : 1,
                 },
               ]}

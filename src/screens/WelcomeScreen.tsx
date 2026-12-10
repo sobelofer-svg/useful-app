@@ -66,7 +66,9 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
           scheme === 'light' ? elevation.card : null,
         ]}
       >
-        <Ionicons name="lock-closed-outline" size={22} color={c.primary} />
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Ionicons name="lock-closed-outline" size={22} color={c.primary} />
+        </View>
         <Text style={[styles.cardTitle, { color: c.text }]}>Your data stays on your phone</Text>
         <Text style={[styles.cardBody, { color: c.textSecondary }]}>
           Everything you enter is stored on this device only. There are no accounts and no servers
@@ -86,7 +88,7 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
           style={[
             styles.box,
             {
-              borderColor: checked ? c.primary : c.border,
+              borderColor: checked ? c.primary : c.inputBorder,
               backgroundColor: checked ? c.primary : c.surface,
             },
           ]}

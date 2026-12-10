@@ -140,7 +140,7 @@ function SwitchRow({
         value={value}
         disabled={disabled}
         onValueChange={onValueChange}
-        trackColor={{ true: c.primary, false: c.track }}
+        trackColor={{ true: c.primary, false: c.inputBorder }}
       />
     </View>
   );

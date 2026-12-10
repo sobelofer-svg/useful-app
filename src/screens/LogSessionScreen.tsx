@@ -70,7 +70,9 @@ export function LogSessionScreen({ serviceId, sessionId, onClose }: Props) {
     const unknownService = !existing && serviceId !== undefined && services.length > 0;
     return (
       <FormScreen raised>
-        <Text style={[styles.title, { color: c.text }]}>Log session</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
+          Log session
+        </Text>
         <Text style={[styles.body, { color: c.textSecondary }]}>
           {unknownService
             ? 'This service could not be found. It may have been archived.'

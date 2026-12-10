@@ -77,8 +77,8 @@ it('shows per-service numbers and the legal notice', async () => {
   expect(screen.getByText('Speech')).toBeTruthy();
   expect(screen.getByText('Dec 1, 2026 to Dec 31, 2026')).toBeTruthy();
   expect(screen.getByText('133 min')).toBeTruthy(); // 30 min/week * 31 days / 7
-  expect(screen.getByText('30 min (1)')).toBeTruthy();
-  expect(screen.getByText('10 min (1)')).toBeTruthy();
+  expect(screen.getByText('30 min, 1 session')).toBeTruthy();
+  expect(screen.getByText('10 min, 1 session')).toBeTruthy();
   expect(screen.queryByText(/owed|remaining|behind/i)).toBeNull();
 });
 

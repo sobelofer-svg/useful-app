@@ -9,6 +9,7 @@ export function NotLegalAdvice() {
   const c = colors[useColorScheme() === 'dark' ? 'dark' : 'light'];
   return (
     <View
+      accessible
       accessibilityRole="text"
       style={[styles.box, { backgroundColor: c.surface, borderColor: c.border }]}
     >

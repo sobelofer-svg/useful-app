@@ -13,7 +13,8 @@ Pick by `useColorScheme()`; both modes are required. Body text pairs below meet 
 | background | #F5F7F6 | #0C1413 | Screen |
 | surface | #FFFFFF | #15201F | Cards, inputs |
 | surfaceRaised | #FFFFFF | #1B2928 | Sheets, modals |
-| border | #E1E7E5 | #2A3A38 | Hairlines, input outline, dividers |
+| border | #E1E7E5 | #2A3A38 | Hairlines, card borders, dividers (not for controls) |
+| inputBorder | #6B7B78 | #6F8582 | Input outlines, unchecked checkbox, unselected chips, Switch off track (3:1 non-text contrast) |
 | text | #13201F | #E8F1EF | Primary text |
 | textSecondary | #4F5D5B | #A5B7B4 | Captions, metadata |
 | primary | #0F766E | #4FD1C1 | The one primary action, links, selected state, progress fill |
@@ -115,7 +116,7 @@ Row min height 64, padding 16/12, status badge on the right (pill, radius sm, st
 
 ## 7. Form fields
 
-Label above (`subhead`, text), field height 52, radius md, 1px border, surface bg, 16 horizontal padding, value in `body`. Focus: 2px `focus` border. Error: 1px error border plus an icon and message in `footnote` below (not color alone). Helper text `footnote` textSecondary. Segmented control (Delivered / Partial / Missed) and filter chips: height 44, selected = primaryTint bg + primary border + checkmark. Use native date pickers. Numeric fields use the number keypad. Keep labels visible; placeholders are hints only.
+Label above (`subhead`, text), field height 52, radius md, 1px `inputBorder`, surface bg, 16 horizontal padding, value in `body`. Focus: 2px `focus` border. Error: 1px error border plus an icon and message in `footnote` below (not color alone). Helper text `footnote` textSecondary. Segmented control (Delivered / Partial / Missed) and filter chips: height 44, selected = primaryTint bg + primary border + checkmark. Use native date pickers. Numeric fields use the number keypad. Keep labels visible; placeholders are hints only.
 
 ## 8. Modal sheets (Log session, Add contact)
 

@@ -1,5 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native';
 
 import { elevation, radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -44,6 +52,8 @@ export function Button({
   } else if (variant === 'destructive') {
     Object.assign(base, { bg: c.surface, border: c.error, fg: c.error, pressed: c.primaryTint });
   }
+  // Pressed secondary/text variants sit on a darker tint: use the darker brand color for contrast.
+  const pressedFg = variant === 'secondary' || variant === 'text' ? c.primaryPressed : base.fg;
   if (disabled) {
     Object.assign(base, {
       bg: variant === 'primary' || variant === 'secondary' ? c.disabledBg : base.bg,
@@ -77,14 +87,17 @@ export function Button({
         style,
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={base.fg} />
-      ) : (
-        <View style={styles.content}>
-          {icon ? <Ionicons name={icon} size={compact ? 18 : 20} color={base.fg} /> : null}
-          <Text style={[styles.label, { color: base.fg }]}>{label}</Text>
-        </View>
-      )}
+      {({ pressed }) => {
+        const fg = pressed && !off ? pressedFg : base.fg;
+        return loading ? (
+          <ActivityIndicator color={base.fg} />
+        ) : (
+          <View style={styles.content}>
+            {icon ? <Ionicons name={icon} size={compact ? 18 : 20} color={fg} /> : null}
+            <Text style={[styles.label, { color: fg }]}>{label}</Text>
+          </View>
+        );
+      }}
     </Pressable>
   );
 }
@@ -96,7 +109,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  compact: { minHeight: touchTarget.min, minWidth: 64, paddingHorizontal: spacing.lg },
-  content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
+  compact: {
+    minHeight: Platform.OS === 'android' ? touchTarget.android : touchTarget.min,
+    minWidth: 64,
+    paddingHorizontal: spacing.lg,
+  },
+  content: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
   label: { ...typography.button },
 });

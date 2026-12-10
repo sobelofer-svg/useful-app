@@ -49,6 +49,7 @@ export function AttachmentField({ label, value, onChange, testID = 'attachment' 
         <View style={styles.preview}>
           <Image
             source={{ uri }}
+            accessible
             accessibilityRole="image"
             accessibilityLabel="Attached photo"
             style={[styles.thumb, { borderColor: c.border, backgroundColor: c.track }]}
