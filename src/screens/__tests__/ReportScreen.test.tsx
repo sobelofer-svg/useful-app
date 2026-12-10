@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { AppState } from 'react-native';
 
-import { exportReportPdf } from '@/features/exportReport';
+import { exportPrepSheetPdf, exportReportPdf } from '@/features/exportReport';
 import { makeRepos } from '@/test/makeRepos';
 import { FREE_INFO } from '@/features/entitlements';
 import { makeEntitlements, renderWithRepos, seed } from '@/test/render';
@@ -15,7 +15,10 @@ jest.mock('@/lib/useRefreshOnFocus', () => ({
     mockUseEffect(load, [load]);
   },
 }));
-jest.mock('@/features/exportReport', () => ({ exportReportPdf: jest.fn() }));
+jest.mock('@/features/exportReport', () => ({
+  exportReportPdf: jest.fn(),
+  exportPrepSheetPdf: jest.fn(),
+}));
 // The native picker cannot run in Jest: a pressable that sets a fixed date stands in for it.
 jest.mock('@/components/ui/DateField', () => ({
   DateField: ({
@@ -48,6 +51,7 @@ beforeEach(() => {
     doNotFake: ['nextTick', 'setImmediate'],
   });
   jest.mocked(exportReportPdf).mockReset();
+  jest.mocked(exportPrepSheetPdf).mockReset();
 });
 afterEach(() => jest.useRealTimers());
 
@@ -257,4 +261,26 @@ it('words the empty state for archived services and allows export with contacts 
   await renderWithRepos(<ReportScreen />, repos);
   expect(screen.getByText('No services have entries in this range.')).toBeTruthy();
   expect(screen.getByTestId('export-pdf')).toBeEnabled();
+});
+
+it('exports the one-page meeting prep sheet with the same range and date', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  jest.mocked(exportPrepSheetPdf).mockResolvedValue(undefined);
+  await renderWithRepos(<ReportScreen />, repos);
+  await fireEvent.press(screen.getByTestId('export-prep'));
+  await waitFor(() => expect(exportPrepSheetPdf).toHaveBeenCalledTimes(1));
+  const [data, opts] = jest.mocked(exportPrepSheetPdf).mock.calls[0];
+  expect(data.rows).toHaveLength(1);
+  expect(opts).toEqual({ generatedOn: '2026-12-09' });
+  expect(exportReportPdf).not.toHaveBeenCalled();
+});
+
+it('shows a neutral error when the prep sheet fails', async () => {
+  const repos = makeRepos();
+  seed(repos);
+  jest.mocked(exportPrepSheetPdf).mockRejectedValue(new Error('boom'));
+  await renderWithRepos(<ReportScreen />, repos);
+  await fireEvent.press(screen.getByTestId('export-prep'));
+  expect(await screen.findByText(/could not be created or shared/)).toBeTruthy();
 });

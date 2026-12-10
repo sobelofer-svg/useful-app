@@ -109,3 +109,54 @@ it('refreshes when the app returns to the foreground', async () => {
   expect(screen.getByText('Last logged Oct 5, 2026')).toBeTruthy();
   spy.mockRestore();
 });
+
+describe('weekly reminder suggestion', () => {
+  // An earlier test replaces and restores AppState.addEventListener; give it a working stub.
+  beforeEach(() => {
+    jest
+      .spyOn(AppState, 'addEventListener')
+      .mockImplementation((() => ({ remove: jest.fn() })) as never);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  const logged = () => {
+    const repos = makeRepos();
+    const { speech } = seed(repos);
+    repos.session.create({
+      serviceId: speech.id,
+      date: '2026-10-05',
+      status: 'delivered',
+      minutes: 30,
+    });
+    return repos;
+  };
+
+  it('is not shown before anything is logged', async () => {
+    const repos = makeRepos();
+    seed(repos);
+    await renderWithRepos(<HomeScreen {...noop} onSetUpReminder={jest.fn()} />, repos);
+    expect(screen.queryByTestId('reminder-nudge')).toBeNull();
+  });
+
+  it('opens Settings from the card once something is logged', async () => {
+    const onSetUpReminder = jest.fn();
+    await renderWithRepos(<HomeScreen {...noop} onSetUpReminder={onSetUpReminder} />, logged());
+    await fireEvent.press(screen.getByTestId('reminder-nudge-setup'));
+    expect(onSetUpReminder).toHaveBeenCalled();
+  });
+
+  it('stays hidden after it is closed', async () => {
+    const repos = logged();
+    await renderWithRepos(<HomeScreen {...noop} onSetUpReminder={jest.fn()} />, repos);
+    await fireEvent.press(screen.getByTestId('reminder-nudge-close'));
+    expect(screen.queryByTestId('reminder-nudge')).toBeNull();
+    expect(repos.setting.get('reminderNudgeDismissed')).toBe('true');
+  });
+
+  it('is not shown when the reminder is already on', async () => {
+    const repos = logged();
+    repos.setting.set('reminderEnabled', 'true');
+    await renderWithRepos(<HomeScreen {...noop} onSetUpReminder={jest.fn()} />, repos);
+    expect(screen.queryByTestId('reminder-nudge')).toBeNull();
+  });
+});

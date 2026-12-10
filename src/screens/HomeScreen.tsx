@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ReminderNudge } from '@/components/ReminderNudge';
 import { WebComingSoon } from '@/components/WebComingSoon';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -10,6 +11,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel';
 import { useRepos } from '@/db/RepoContext';
 import type { Child } from '@/db/schema';
 import { buildServiceCards, type ServiceCardData } from '@/features/homeData';
+import { dismissReminderSuggestion, shouldSuggestReminder } from '@/features/reminderSuggestion';
 import { frequencyLabel } from '@/features/serviceForm';
 import { formatYmd, todayYmd } from '@/lib/dates';
 import { serviceIconName } from '@/lib/serviceIcon';
@@ -21,20 +23,36 @@ type Props = {
   onLog: (serviceId: number) => void;
   onOpenService: (serviceId: number) => void;
   onAddService: () => void;
+  /** Opens Settings, where the weekly reminder is set up. */
+  onSetUpReminder?: () => void;
 };
 
-export function HomeScreen({ onLog, onOpenService, onAddService }: Props) {
+export function HomeScreen({ onLog, onOpenService, onAddService, onSetUpReminder }: Props) {
   const repos = useRepos();
   const { c, scheme } = useTheme();
   const [child, setChild] = useState<Child | undefined>();
   const [cards, setCards] = useState<ServiceCardData[]>([]);
+  const [suggestReminder, setSuggestReminder] = useState(false);
 
   const load = useCallback(() => {
     const ch = repos.child.list()[0];
     setChild(ch);
-    if (!ch) return setCards([]);
-    setCards(
-      buildServiceCards(ch, repos.service.listByChild(ch.id), repos.session.list(), todayYmd()),
+    if (!ch) {
+      setSuggestReminder(false);
+      return setCards([]);
+    }
+    const built = buildServiceCards(
+      ch,
+      repos.service.listByChild(ch.id),
+      repos.session.list(),
+      todayYmd(),
+    );
+    setCards(built);
+    setSuggestReminder(
+      shouldSuggestReminder(
+        repos,
+        built.some((card) => card.lastLoggedDate),
+      ),
     );
   }, [repos]);
 
@@ -182,6 +200,15 @@ export function HomeScreen({ onLog, onOpenService, onAddService }: Props) {
           </Pressable>
         );
       })}
+      {suggestReminder && onSetUpReminder ? (
+        <ReminderNudge
+          onSetUp={onSetUpReminder}
+          onDismiss={() => {
+            dismissReminderSuggestion(repos);
+            setSuggestReminder(false);
+          }}
+        />
+      ) : null}
       {cards.length > 0 ? <WebComingSoon /> : null}
     </ScrollView>
   );

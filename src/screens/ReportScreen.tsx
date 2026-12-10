@@ -10,7 +10,7 @@ import { useRepos } from '@/db/RepoContext';
 import type { Child, Contact, Service, Session } from '@/db/schema';
 import { useEntitlements } from '@/features/entitlementsContext';
 import { canExportPdf, planKnown } from '@/features/entitlements';
-import { exportReportPdf } from '@/features/exportReport';
+import { exportPrepSheetPdf, exportReportPdf } from '@/features/exportReport';
 import { serviceDetailText } from '@/features/reportPdf';
 import {
   IEP_NOT_STARTED_MESSAGE,
@@ -61,6 +61,7 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
   const [includePhotos, setIncludePhotos] = useState(false);
   const exportGuard = useSaveGuard();
   const exporting = exportGuard.saving;
+  const [exportingKind, setExporting] = useState<'report' | 'prep'>('report');
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
 
@@ -95,11 +96,13 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
   );
   const exportAllowed = canExportPdf(isPro);
 
-  const onExport = async () => {
+  /** Shared flow for both PDFs: plan check, fresh data for today's date, neutral error text. */
+  const runExport = async (kind: 'report' | 'prep') => {
     if (!loaded || planPending) return;
     // The paid plan is needed for PDFs; point to it instead of failing silently.
     if (!exportAllowed) return onUpgrade?.();
     if (!exportGuard.begin()) return;
+    setExporting(kind);
     setExportError(null);
     setExportNote(null);
     try {
@@ -108,6 +111,10 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
       setToday(now);
       const fresh = safeBuild(loaded, choice, now, custom);
       if (!fresh) throw new Error('Report could not be built');
+      if (kind === 'prep') {
+        await exportPrepSheetPdf(fresh, { generatedOn: now });
+        return;
+      }
       const { photosOmitted } = await exportReportPdf(fresh, {
         includePhotos,
         generatedOn: now,
@@ -142,7 +149,8 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
       ) : (
         <>
           <ChoiceChips
-            label="Date range"            options={RANGE_OPTIONS}
+            label="Date range"
+            options={RANGE_OPTIONS}
             value={choice}
             onChange={setChoice}
           />
@@ -220,10 +228,18 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
           ) : null}
           <Button
             label="Export PDF"
-            onPress={onExport}
+            onPress={() => runExport('report')}
             disabled={!canExport}
-            loading={exporting}
+            loading={exporting && exportingKind === 'report'}
             testID="export-pdf"
+          />
+          <Button
+            label="Meeting prep sheet (1 page)"
+            variant="secondary"
+            onPress={() => runExport('prep')}
+            disabled={!canExport}
+            loading={exporting && exportingKind === 'prep'}
+            testID="export-prep"
           />
           {planPending ? (
             <Text style={[styles.foot, { color: c.textSecondary }]}>Checking your plan...</Text>
@@ -298,5 +314,6 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
   lineLabel: { ...typography.subhead, flexShrink: 1 },
   lineValue: { ...typography.subhead, fontVariant: ['tabular-nums'] },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },  toggleLabel: { ...typography.body },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  toggleLabel: { ...typography.body },
 });
