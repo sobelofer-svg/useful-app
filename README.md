@@ -88,5 +88,6 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pu
 - `docs/PLAN.md` - build plan
 - `docs/SETUP.md` - local setup and EAS builds
 - `docs/APP_STORE.md` - store submission guide
+- `docs/DEVICE_TEST_PLAN.md` - checklist for testing on a real iPhone and Android phone before submission
 - `docs/legal/` - privacy policy, terms and consent text (DRAFT, for lawyer review)
 - `docs/RELEASE_NOTES.md` - release notes
