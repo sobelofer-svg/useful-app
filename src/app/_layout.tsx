@@ -1,11 +1,10 @@
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { useEffect } from 'react';
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import migrations from '../../drizzle/migrations';
 import { db } from '@/db/client';
+import { CrashScreen } from '@/components/CrashScreen';
+import { DatabaseGate } from '@/components/DatabaseGate';
 import { AppLockGate } from '@/components/AppLockGate';
 import { RepoProvider } from '@/db/RepoContext';
 import { createRepositories } from '@/db/repositories';
@@ -21,30 +20,26 @@ const repos = createRepositories(db);
 clearOldReports();
 clearOldBackups();
 
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return <CrashScreen onRetry={() => void retry()} />;
+}
+
 export default function RootLayout() {
+  return (
+    <DatabaseGate>
+      <RootStack />
+    </DatabaseGate>
+  );
+}
+
+function RootStack() {
   const { c } = useTheme();
-  const { success, error } = useMigrations(db, migrations);
 
   // Keep the weekly reminder scheduled (the system can drop it); safe to repeat.
   useEffect(() => {
-    if (success) void rescheduleReminderOnStart(repos);
-  }, [success]);
+    void rescheduleReminderOnStart(repos);
+  }, []);
 
-  if (error) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.title}>Could not open the local database</Text>
-        <Text>{error.message}</Text>
-      </View>
-    );
-  }
-  if (!success) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-      </View>
-    );
-  }
   return (
     <SafeAreaProvider>
       <RepoProvider repos={repos}>
@@ -79,8 +74,3 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  title: { fontSize: 18, fontWeight: '600', marginBottom: 8 },
-});
