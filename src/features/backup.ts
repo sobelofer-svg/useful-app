@@ -1,5 +1,7 @@
 import { Unzip, UnzipInflate, deflateSync, strFromU8, strToU8 } from 'fflate';
 
+import { Platform } from 'react-native';
+
 import { SETTING_KEYS, type SettingKey } from '@/db/repositories';
 import {
   CONTACT_TYPES,
@@ -20,6 +22,7 @@ import {
   validateSessionFields,
 } from '@/db/validate';
 import { isSafeAttachmentPath } from '@/lib/attachmentPaths';
+import { platformFeatures } from '@/lib/platformFeatures';
 
 /**
  * Backup file format: a zip (extension `.ieptracker`) holding `backup.json` and
@@ -80,10 +83,11 @@ export class BackupError extends Error {
 /** Not enough free space on the phone. Neutral message, nothing was changed. */
 export class NotEnoughSpaceError extends BackupError {
   constructor(action: 'create' | 'import') {
+    const place = platformFeatures(Platform.OS).dataPlace;
     super(
       action === 'create'
-        ? 'There is not enough free space on this phone to create the backup. Free up some space, then try again. Nothing was created.'
-        : 'There is not enough free space on this phone to import this backup. Free up some space, then try again.',
+        ? `There is not enough free space ${place} to create the backup. Free up some space, then try again. Nothing was created.`
+        : `There is not enough free space ${place} to import this backup. Free up some space, then try again.`,
     );
     this.name = 'NotEnoughSpaceError';
   }
