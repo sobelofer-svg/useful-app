@@ -16,3 +16,6 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test -- --ci
+      # Non-blocking until the real privacy and terms URLs are published.
+      - run: npm run check:release
+        continue-on-error: true

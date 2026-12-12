@@ -120,7 +120,7 @@ Source: https://developer.apple.com/help/app-store-connect/reference/app-informa
 
 ### App icon
 
-1024 x 1024 px, no transparency, no rounded corners. The current icon is the Expo default. Replace it before release.
+1024 x 1024 px, no transparency, no rounded corners. The app uses a custom icon (`assets/images/icon.png`). It is 1024 x 1024 and has no alpha channel (checked 12 December 2026). Confirm the corners are square before release.
 
 ## Part 7. Apple: age rating, privacy and review
 
@@ -221,7 +221,7 @@ The app stores information about a child, which can include disability-related d
 2. iOS: add the App Store Connect In-App Purchase key (RevenueCat guides you).
 3. Android: add a Google service account with Play Console permissions. Follow RevenueCat's guide.
 4. Products: import the product IDs from both stores.
-5. Entitlement: create one entitlement (for example `plus`) and attach all products to it.
+5. Entitlement: create one entitlement with the exact identifier `pro` (it must match `ENTITLEMENT_ID` in `src/config.ts`) and attach all products to it.
 6. Offering: create a default offering with the monthly and yearly packages.
 7. Copy the public SDK keys for each app into the env variables (see `docs/SETUP.md`).
 8. Check https://www.revenuecat.com/docs for the current steps.
