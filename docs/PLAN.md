@@ -123,3 +123,36 @@ Each task is one Builder run. The Bug Tester checks at the end of each milestone
 - Builder tasks are sized to one run each; run UI Designer in parallel with Milestone 0, and Docs Writer in parallel with Milestone 4.
 - Use the Bug Tester once per milestone (not per task), plus whenever the Builder fails the same fix twice.
 - Keep the minute-math module pure and tested first: every screen and the PDF reuse it, so bugs there are caught once.
+
+---
+
+## Web version
+
+**One line:** the same Minutelle app in a desktop browser, with data stored in that browser only, built from the same Expo codebase using react-native-web and `.web.ts(x)` platform files.
+
+### How it works
+
+- **Database:** `expo-sqlite` on web runs a wasm SQLite and needs `SharedArrayBuffer`, so the dev server and the host must send `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. The sync API works once the worker has loaded (the first connection is opened with the async API). `backupDatabaseSync`, `serializeSync`, `deserializeDatabaseSync` and `deleteDatabaseSync` are supported; the `directory` option is not. Drizzle `migrate()` works as is.
+- **Native-only modules on web:** notifications hidden; local authentication hidden (the app lock gate lets the user in); screen capture is a no-op; image picker offers the library only (camera hidden); image manipulator uses the same calls (check in W2); file system is replaced by a browser-storage helper for attachments (W2); sharing is replaced by a browser download with the same dated filename; print is replaced by printing a hidden iframe ("Save as PDF"); document picker uses the same call; `react-native-purchases` is not loaded on web; date and time pickers become native browser inputs.
+- **Platform differences** are decided by the pure `platformFeatures(os)` in `src/lib`.
+
+### Milestones
+
+- **W1 Web app starts and stores data.** Done: metro config (wasm, COOP/COEP), `app.json` web output "single", web files for the database client, safety copy, purchases client, date/time fields, reminders, app lock and screen privacy, `platformFeatures`, web wording on Welcome/consent, tests.
+- **W2 Attachments and PDF.** `attachments.web.ts`, `reportPhotos.web.ts`, an async `useAttachmentUri` hook. PDF via a hidden iframe print reusing `buildReportHtml` and `buildPrepSheetHtml` with an `@page` margin and the document title `IEP-report-YYYY-MM-DD`. Pure `buildPrintDocument` tests check "Not legal advice" is on every page footer.
+- **W3 Backup export and import,** byte-compatible with the phone: reuse `backup.ts`; Blob download named `IEP-backup-YYYY-MM-DD.ieptracker`; a `blobByteSource` reader; the attachments-folder pointer kept in localStorage and switched inside the DB transaction; a golden backup file test. Also check Delete all data on web.
+- **W4 Hosting.** `public/_headers` (COOP same-origin, COEP require-corp, strict CSP with `connect-src 'self'`, `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`), `_redirects` for the SPA, `navigator.storage.persist()`, neutral messages for a second open tab and for no available storage, a Jest check on `_headers`. Private Netlify preview.
+
+### Open decisions for the owner
+
+- **Paid features on web:** recommended is "preview unlocked". Implemented behind `WEB_PREVIEW_UNLOCKED` in `src/config.ts` (web only; phone gating and pricing are unchanged). The web paywall says "Plans are available in the phone app." with no purchase buttons. Set the flag to false for the free plan on web.
+- A recurring "export a backup" prompt on web (Safari may clear site data after about 7 days without use).
+- No app lock on web (a lawyer should review the consent and privacy wording for the web version).
+- Supported browsers: desktop Chrome, Edge, Firefox and Safari.
+
+### Risks
+
+- OPFS and two-tab behavior (W1 finding: the second tab cannot open the database and shows the "Could not open your data" screen; W4 replaces it with a clear message).
+- Backups of up to 1 GB held in memory.
+- Safari print footers.
+- Canvas memory with large photos.

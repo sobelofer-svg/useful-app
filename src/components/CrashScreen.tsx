@@ -1,8 +1,11 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { platformFeatures } from '@/lib/platformFeatures';
 import { spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
+
+const { dataPlace } = platformFeatures(Platform.OS);
 
 type Props = {
   onRetry: () => void;
@@ -17,7 +20,7 @@ type Props = {
 export function CrashScreen({
   onRetry,
   title = 'Something went wrong',
-  message = 'Your logs are still saved on this phone.',
+  message = `Your logs are still saved ${dataPlace}.`,
 }: Props) {
   const { c } = useTheme();
   return (

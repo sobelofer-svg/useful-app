@@ -23,3 +23,10 @@ export const MANAGE_SUBSCRIPTION_URL = {
   ios: 'https://apps.apple.com/account/subscriptions',
   android: 'https://play.google.com/store/account/subscriptions',
 } as const;
+
+/**
+ * Web preview only (pending the owner's decision on paid features on web). When true, the web
+ * build treats every paid feature as unlocked and its paywall shows no purchase buttons. Set to
+ * false to give web the free plan instead. Phones never read this flag.
+ */
+export const WEB_PREVIEW_UNLOCKED = true;

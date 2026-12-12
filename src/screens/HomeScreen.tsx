@@ -1,8 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, PixelRatio, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  AppState,
+  PixelRatio,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { ReminderNudge } from '@/components/ReminderNudge';
+import { platformFeatures } from '@/lib/platformFeatures';
 import { WebComingSoon } from '@/components/WebComingSoon';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -26,6 +36,8 @@ type Props = {
   /** Opens Settings, where the weekly reminder is set up. */
   onSetUpReminder?: () => void;
 };
+
+const features = platformFeatures(Platform.OS);
 
 export function HomeScreen({ onLog, onOpenService, onAddService, onSetUpReminder }: Props) {
   const repos = useRepos();
@@ -206,7 +218,7 @@ export function HomeScreen({ onLog, onOpenService, onAddService, onSetUpReminder
           </Pressable>
         );
       })}
-      {suggestReminder && onSetUpReminder ? (
+      {features.reminders && suggestReminder && onSetUpReminder ? (
         <ReminderNudge
           onSetUp={onSetUpReminder}
           onDismiss={() => {
@@ -215,7 +227,7 @@ export function HomeScreen({ onLog, onOpenService, onAddService, onSetUpReminder
           }}
         />
       ) : null}
-      {cards.length > 0 ? <WebComingSoon /> : null}
+      {features.webComingSoon && cards.length > 0 ? <WebComingSoon /> : null}
     </ScrollView>
   );
 }

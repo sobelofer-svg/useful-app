@@ -1,9 +1,19 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
 import { CrashScreen } from '@/components/CrashScreen';
 import { migrateWithSafetyCopy } from '@/db/migrateWithSafetyCopy';
+import { platformFeatures } from '@/lib/platformFeatures';
 import { useTheme } from '@/theme/useTheme';
+
+/**
+ * Web: the usual cause is the app already open in another tab (the browser database allows one
+ * connection), so the message says how to get past it.
+ */
+export const openErrorMessage = (os: string) =>
+  platformFeatures(os).isWeb
+    ? 'Your logs are still saved in this browser. If this app is open in another tab or window, close it, then try again.'
+    : 'Your logs are still saved on this phone. Try again, or close and reopen the app.';
 
 function Migrated({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
   const { c } = useTheme();
@@ -26,7 +36,7 @@ function Migrated({ children, onRetry }: { children: ReactNode; onRetry: () => v
     return (
       <CrashScreen
         title="Could not open your data"
-        message="Your logs are still saved on this phone. Try again, or close and reopen the app."
+        message={openErrorMessage(Platform.OS)}
         onRetry={onRetry}
       />
     );

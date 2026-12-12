@@ -53,8 +53,8 @@ export type PlanOption = {
 export type PurchaseOutcome = 'purchased' | 'cancelled' | 'pending' | 'error';
 export type RestoreOutcome = 'restored' | 'none' | 'error';
 
-/** 'live' = RevenueCat is running; 'dev' = no key in a development build; 'unavailable' = no key or failed to start. */
-export type PurchasesMode = 'live' | 'dev' | 'unavailable';
+/** 'live' = RevenueCat is running; 'web' = browser build, no purchases; 'dev' = no key in a development build; 'unavailable' = no key or failed to start. */
+export type PurchasesMode = 'live' | 'web' | 'dev' | 'unavailable';
 
 export type PurchasesClient = {
   mode: PurchasesMode;

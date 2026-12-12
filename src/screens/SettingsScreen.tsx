@@ -47,6 +47,7 @@ import {
 } from '@/features/reminders';
 import { todayYmd } from '@/lib/dates';
 import { openUrl } from '@/lib/openUrl';
+import { platformFeatures } from '@/lib/platformFeatures';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { useSaveGuard } from '@/lib/useSaveGuard';
 import { elevation, radii, spacing, touchTarget, typography } from '@/theme/tokens';
@@ -193,6 +194,8 @@ const confirmReplace = (title: string, message: string) =>
       { cancelable: true, onDismiss: () => resolve(false) },
     ),
   );
+
+const features = platformFeatures(Platform.OS);
 
 export function SettingsScreen({
   onEditChild,
@@ -394,10 +397,14 @@ export function SettingsScreen({
   };
 
   const startDelete = () =>
-    Alert.alert('Delete all data?', 'This removes everything stored by this app on this phone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Continue', style: 'destructive', onPress: () => setConfirmOpen(true) },
-    ]);
+    Alert.alert(
+      'Delete all data?',
+      `This removes everything stored by this app ${features.dataPlace}.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Continue', style: 'destructive', onPress: () => setConfirmOpen(true) },
+      ],
+    );
 
   const confirmDelete = async () => {
     if (!deleteGuard.begin()) return;
@@ -414,57 +421,61 @@ export function SettingsScreen({
 
   return (
     <FormScreen>
-      <WebComingSoon />
+      {features.webComingSoon ? <WebComingSoon /> : null}
 
-      <Section title="Reminders">
-        <SwitchRow
-          testID="reminder-switch"
-          label="Weekly reminder"
-          hint="A notification on this phone. Nothing is sent anywhere."
-          value={reminder.enabled}
-          onValueChange={(v) => changeReminder({ enabled: v })}
-        />
-        {reminder.enabled ? (
-          <View style={styles.fields}>
-            <ChoiceChips
-              label="Day"
-              options={WEEKDAYS.map((d) => ({ value: String(d.value), label: d.label }))}
-              value={String(reminder.day)}
-              onChange={(v) => changeReminder({ day: Number(v) as Weekday })}
-            />
-            <TimeField
-              testID="reminder-time"
-              label="Time"
-              value={reminder.time}
-              onChange={(time) => changeReminder({ time })}
-            />
-            {notifBlocked ? (
-              <View style={styles.fields}>
-                <Text style={[styles.hint, { color: c.warning }]}>
-                  Notifications are turned off for this app, so the reminder will not appear.
-                </Text>
-                <Button
-                  label="Open Settings"
-                  variant="secondary"
-                  compact
-                  onPress={openSystemSettings}
-                />
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-      </Section>
+      {features.reminders ? (
+        <Section title="Reminders">
+          <SwitchRow
+            testID="reminder-switch"
+            label="Weekly reminder"
+            hint="A notification on this phone. Nothing is sent anywhere."
+            value={reminder.enabled}
+            onValueChange={(v) => changeReminder({ enabled: v })}
+          />
+          {reminder.enabled ? (
+            <View style={styles.fields}>
+              <ChoiceChips
+                label="Day"
+                options={WEEKDAYS.map((d) => ({ value: String(d.value), label: d.label }))}
+                value={String(reminder.day)}
+                onChange={(v) => changeReminder({ day: Number(v) as Weekday })}
+              />
+              <TimeField
+                testID="reminder-time"
+                label="Time"
+                value={reminder.time}
+                onChange={(time) => changeReminder({ time })}
+              />
+              {notifBlocked ? (
+                <View style={styles.fields}>
+                  <Text style={[styles.hint, { color: c.warning }]}>
+                    Notifications are turned off for this app, so the reminder will not appear.
+                  </Text>
+                  <Button
+                    label="Open Settings"
+                    variant="secondary"
+                    compact
+                    onPress={openSystemSettings}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </Section>
+      ) : null}
 
-      <Section title="Privacy">
-        <SwitchRow
-          testID="lock-switch"
-          label="App lock"
-          hint="Ask for Face ID, fingerprint or passcode when the app opens."
-          value={lockOn}
-          disabled={lockGuard.saving}
-          onValueChange={(v) => void changeLock(v)}
-        />
-      </Section>
+      {features.appLock ? (
+        <Section title="Privacy">
+          <SwitchRow
+            testID="lock-switch"
+            label="App lock"
+            hint="Ask for Face ID, fingerprint or passcode when the app opens."
+            value={lockOn}
+            disabled={lockGuard.saving}
+            onValueChange={(v) => void changeLock(v)}
+          />
+        </Section>
+      ) : null}
 
       <Section title="Your information">
         <LinkRow label="Edit child" onPress={onEditChild} testID="edit-child" />
@@ -472,40 +483,60 @@ export function SettingsScreen({
       </Section>
 
       <Section title="Subscription">
-        <LinkRow testID="plan-status" label="Plan" detail={statusText(ent.info)} />
-        {ent.isPro ? (
-          <LinkRow
-            testID="manage-subscription"
-            label="Manage subscription"
-            onPress={() => openUrl(manageUrl(ent.info, Platform.OS))}
-          />
+        {ent.mode === 'web' ? (
+          <>
+            <LinkRow
+              testID="plan-status"
+              label="Plan"
+              detail={ent.isPro ? 'All features available in this preview' : 'Free plan'}
+            />
+            <View style={styles.fields}>
+              <Text testID="web-plans-note" style={[styles.hint, { color: c.textSecondary }]}>
+                Plans are available in the phone app.
+              </Text>
+            </View>
+          </>
         ) : (
-          <LinkRow testID="see-paid-plan" label="See paid plan" onPress={() => onUpgrade()} />
+          <>
+            <LinkRow testID="plan-status" label="Plan" detail={statusText(ent.info)} />
+            {ent.isPro ? (
+              <LinkRow
+                testID="manage-subscription"
+                label="Manage subscription"
+                onPress={() => openUrl(manageUrl(ent.info, Platform.OS))}
+              />
+            ) : (
+              <LinkRow testID="see-paid-plan" label="See paid plan" onPress={() => onUpgrade()} />
+            )}
+            <LinkRow
+              testID="restore-purchases"
+              label="Restore purchases"
+              onPress={() => void startRestore()}
+              unavailable={ent.mode !== 'live' || restoreGuard.saving}
+            />
+            {ent.mode !== 'live' ? (
+              <View style={styles.fields}>
+                <Text
+                  testID="purchases-unavailable"
+                  style={[styles.hint, { color: c.textSecondary }]}
+                >
+                  {ent.mode === 'dev'
+                    ? 'Development mode: no RevenueCat key is set, so real purchases are off.'
+                    : 'Purchases are not available in this version of the app.'}
+                </Text>
+              </View>
+            ) : null}
+            {ent.mode === 'dev' && __DEV__ ? (
+              <SwitchRow
+                testID="dev-pro-switch"
+                label="Development only: paid plan"
+                hint="Pretends the paid plan is active. Not in release builds."
+                value={ent.isPro}
+                onValueChange={ent.setDevPro}
+              />
+            ) : null}
+          </>
         )}
-        <LinkRow
-          testID="restore-purchases"
-          label="Restore purchases"
-          onPress={() => void startRestore()}
-          unavailable={ent.mode !== 'live' || restoreGuard.saving}
-        />
-        {ent.mode !== 'live' ? (
-          <View style={styles.fields}>
-            <Text testID="purchases-unavailable" style={[styles.hint, { color: c.textSecondary }]}>
-              {ent.mode === 'dev'
-                ? 'Development mode: no RevenueCat key is set, so real purchases are off.'
-                : 'Purchases are not available in this version of the app.'}
-            </Text>
-          </View>
-        ) : null}
-        {ent.mode === 'dev' && __DEV__ ? (
-          <SwitchRow
-            testID="dev-pro-switch"
-            label="Development only: paid plan"
-            hint="Pretends the paid plan is active. Not in release builds."
-            value={ent.isPro}
-            onValueChange={ent.setDevPro}
-          />
-        ) : null}
       </Section>
 
       <Section title="Backup">

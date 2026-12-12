@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Image, Linking, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { pickImage, previewUri, type AttachmentState, type PickSource } from '@/lib/attachments';
+import { platformFeatures } from '@/lib/platformFeatures';
 import { radii, spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
@@ -17,6 +18,8 @@ type Props = {
 };
 
 /** Optional photo field: thumbnail with remove, plus library and camera pickers. */
+const showCamera = platformFeatures(Platform.OS).camera;
+
 export function AttachmentField({ label, value, onChange, testID = 'attachment' }: Props) {
   const { c } = useTheme();
   const [error, setError] = useState<string | undefined>();
@@ -77,15 +80,17 @@ export function AttachmentField({ label, value, onChange, testID = 'attachment' 
             testID={`${testID}-library`}
           />
         </View>
-        <View style={styles.flex}>
-          <Button
-            label="Take photo"
-            variant="secondary"
-            compact
-            onPress={() => pick('camera')}
-            testID={`${testID}-camera`}
-          />
-        </View>
+        {showCamera ? (
+          <View style={styles.flex}>
+            <Button
+              label="Take photo"
+              variant="secondary"
+              compact
+              onPress={() => pick('camera')}
+              testID={`${testID}-camera`}
+            />
+          </View>
+        ) : null}
       </View>
       {error ? <FieldError message={error} /> : null}
       {denied ? (

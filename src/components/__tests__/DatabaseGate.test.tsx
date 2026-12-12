@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
-import { DatabaseGate } from '../DatabaseGate';
+import { DatabaseGate, openErrorMessage } from '../DatabaseGate';
 
 const mockMigrate = jest.fn();
 jest.mock('@/db/migrateWithSafetyCopy', () => ({
@@ -29,6 +29,11 @@ it('shows neutral failure text, no raw error, and Try again re-runs migrations',
   );
   expect(screen.queryByText(/boom|Maya/)).toBeNull();
   expect(screen.getByText('Could not open your data')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Your logs are still saved on this phone. Try again, or close and reopen the app.',
+    ),
+  ).toBeTruthy();
   const calls = mockMigrate.mock.calls.length;
   mockMigrate.mockResolvedValue(undefined);
   await act(async () => {
@@ -36,4 +41,11 @@ it('shows neutral failure text, no raw error, and Try again re-runs migrations',
   });
   expect(mockMigrate.mock.calls.length).toBeGreaterThan(calls);
   expect(screen.getByText('app')).toBeTruthy();
+});
+
+it('on web, says where the data is and how to get past a second open tab', () => {
+  expect(openErrorMessage('web')).toMatch(/in this browser/);
+  expect(openErrorMessage('web')).toMatch(/another tab/);
+  expect(openErrorMessage('web')).not.toMatch(/phone/);
+  expect(openErrorMessage('ios')).toMatch(/on this phone/);
 });
