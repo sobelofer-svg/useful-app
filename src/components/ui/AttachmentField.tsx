@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Image, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
-import { pickImage, previewUri, type AttachmentState, type PickSource } from '@/lib/attachments';
+import {
+  pickImage,
+  useAttachmentUri,
+  type AttachmentState,
+  type PickSource,
+} from '@/lib/attachments';
 import { platformFeatures } from '@/lib/platformFeatures';
 import { radii, spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -24,7 +29,9 @@ export function AttachmentField({ label, value, onChange, testID = 'attachment' 
   const { c } = useTheme();
   const [error, setError] = useState<string | undefined>();
   const [denied, setDenied] = useState(false);
-  const uri = previewUri(value);
+  const storedUri = useAttachmentUri(value.pendingUri ? null : value.path);
+  const uri = value.pendingUri ?? storedUri;
+  const hasPhoto = !!(value.pendingUri ?? value.path);
 
   const pick = async (source: PickSource) => {
     setError(undefined);
@@ -72,8 +79,10 @@ export function AttachmentField({ label, value, onChange, testID = 'attachment' 
       <View style={styles.row}>
         <View style={styles.flex}>
           <Button
-            label={uri ? 'Replace' : 'Choose photo'}
-            accessibilityLabel={uri ? 'Replace photo from library' : 'Choose photo from library'}
+            label={hasPhoto ? 'Replace' : 'Choose photo'}
+            accessibilityLabel={
+              hasPhoto ? 'Replace photo from library' : 'Choose photo from library'
+            }
             variant="secondary"
             compact
             onPress={() => pick('library')}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppState, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { NotLegalAdvice } from '@/components/NotLegalAdvice';
 import { Button } from '@/components/ui/Button';
@@ -23,6 +23,7 @@ import {
   type ReportRow,
 } from '@/features/reportData';
 import { formatMinutes, formatYmd, todayYmd } from '@/lib/dates';
+import { platformFeatures } from '@/lib/platformFeatures';
 import { thisMonthRange, type DateRange } from '@/lib/minutes';
 import { useSaveGuard } from '@/lib/useSaveGuard';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
@@ -246,6 +247,13 @@ export function ReportScreen({ onUpgrade }: { onUpgrade?: () => void } = {}) {
             loading={exporting && exportingKind === 'prep'}
             testID="export-prep"
           />
+          {platformFeatures(Platform.OS).isWeb ? (
+            <Text style={[styles.foot, { color: c.textSecondary }]} testID="print-hint">
+              {
+                'To save the file, choose "Save as PDF" in the print window and turn off the browser\'s own headers and footers.'
+              }
+            </Text>
+          ) : null}
           {planPending ? (
             <Text style={[styles.foot, { color: c.textSecondary }]}>Checking your plan...</Text>
           ) : !exportAllowed ? (

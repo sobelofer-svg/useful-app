@@ -19,7 +19,7 @@ import {
   validateServiceFields,
   validateSessionFields,
 } from '@/db/validate';
-import { isSafeAttachmentPath } from '@/lib/attachments';
+import { isSafeAttachmentPath } from '@/lib/attachmentPaths';
 
 /**
  * Backup file format: a zip (extension `.ieptracker`) holding `backup.json` and
