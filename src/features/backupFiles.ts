@@ -35,20 +35,29 @@ const STAGING_DIR = 'attachments-import';
 const OLD_DIR = 'attachments-old';
 const FILE_PREFIX = `${LIVE_DIR}/`;
 
-/**
- * Removes backup files left in the cache, and attachments read from a backup that was never
- * imported; they hold child data. Never throws.
- */
-export function clearOldBackups() {
-  discardStagedBackup();
+/** Removes backup files (and unfinished temp files) left in the cache. Never throws. */
+function clearCachedBackups() {
   try {
     const dir = new Directory(Paths.cache);
     for (const item of dir.list()) {
-      if (item instanceof File && /^IEP-backup-.*\.ieptracker$/.test(item.name)) item.delete();
+      if (item instanceof File && /^IEP-backup-.*\.ieptracker(\.tmp)?$/.test(item.name)) {
+        item.delete();
+      }
     }
   } catch {
     // Best effort.
   }
+}
+
+/**
+ * For app start and Delete all data only: removes backup files left in the cache, and attachments
+ * read from a backup that was never imported; they hold child data. Never throws. Exports must not
+ * call this (they use `clearCachedBackups`): an import the user has not yet confirmed keeps its
+ * staged files until `applyBackup` or `discardStagedBackup`.
+ */
+export function clearOldBackups() {
+  discardStagedBackup();
+  clearCachedBackups();
 }
 
 export type BackupExportResult = { summary: BackupSummary; missingFiles: number };
@@ -91,7 +100,7 @@ const closeQuietly = (handle: FileHandle | null) => {
  * Reads everything currently stored (rows plus attachment files) and streams it into `target` with
  * the same writer and LIMITS as an import. Photos are read one at a time and released, so memory
  * does not grow with the backup. Throws `BackupError` when there is no data, it is too large, or
- * the disk is too full; the partly written `target` is deleted on any failure.
+ * the disk is too full; the partly written temp file is deleted on any failure and an existing `target` is kept.
  */
 async function writeCurrentArchive(
   repos: Repositories,
@@ -135,22 +144,26 @@ async function writeCurrentArchive(
     path,
     read: () => file.bytes(),
   }));
+  // Written under a temp name and renamed over `target` only once complete, so an existing file
+  // at `target` (the safety copy) survives a failed write.
+  const temp = new File(target.parentDirectory, `${target.name}.tmp`);
   let handle: FileHandle | null = null;
   try {
-    deleteQuietly(target);
-    target.create();
-    handle = target.open(FileMode.Truncate);
+    deleteQuietly(temp);
+    temp.create();
+    handle = temp.open(FileMode.Truncate);
     const out = handle;
     const { data, missingFiles } = await writeArchive(base, photos, (chunk) =>
       out.writeBytesSync(chunk),
     );
     handle.close();
     handle = null;
+    temp.moveSync(target, { overwrite: true });
     // Files already absent before reading, plus any that could not be read.
     return { data, missingFiles: wanted.length - present.length + missingFiles };
   } catch (e) {
     closeQuietly(handle);
-    deleteQuietly(target);
+    deleteQuietly(temp);
     throw e;
   }
 }
@@ -166,7 +179,7 @@ export async function exportBackup(
 ): Promise<BackupExportResult> {
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available');
 
-  clearOldBackups();
+  clearCachedBackups(); // not the staged import files
   const target = new File(Paths.cache, backupFileName(options.exportedOn));
   try {
     const { data, missingFiles } = await writeCurrentArchive(repos, target, options);
@@ -396,6 +409,7 @@ export function removePreImportCopy(): void {
   } catch {
     // Best effort.
   }
+  deleteQuietly(new File(Paths.document, `${PRE_IMPORT_COPY_NAME}.tmp`));
 }
 
 /**
