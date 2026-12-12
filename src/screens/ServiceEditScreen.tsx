@@ -4,7 +4,7 @@ import { Alert, StyleSheet, Text } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { ChoiceChips } from '@/components/ui/ChoiceChips';
 import { useSaveGuard } from '@/lib/useSaveGuard';
-import { FormScreen } from '@/components/ui/Screen';
+import { FormScreen, HideWhenKeyboardOpen } from '@/components/ui/Screen';
 import { FieldError, TextField } from '@/components/ui/TextField';
 import { useRepos } from '@/db/RepoContext';
 import { useEntitlements } from '@/features/entitlementsContext';
@@ -128,7 +128,9 @@ export function ServiceEditScreen({
             testID="save"
           />
           {existing ? (
-            <Button label="Archive service" variant="destructive" onPress={archive} />
+            <HideWhenKeyboardOpen>
+              <Button label="Archive service" variant="destructive" onPress={archive} />
+            </HideWhenKeyboardOpen>
           ) : null}
         </>
       }

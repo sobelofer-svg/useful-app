@@ -5,7 +5,7 @@ import { renderWithRepos, seed } from '@/test/render';
 import { RepoProvider } from '@/db/RepoContext';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { TimelineScreen } from '../TimelineScreen';
+import { TimelineScreen, truncateNote } from '../TimelineScreen';
 
 jest.mock('@/lib/useRefreshOnFocus', () => ({
   useRefreshOnFocus: (load: () => void) => {
@@ -189,4 +189,9 @@ it('re-applies the same service filter when the same Home card is tapped again',
   await fireEvent.press(screen.getByRole('radio', { name: 'All services' }));
   await rerender(ui('2'));
   expect(screen.getByTestId(`row-s${s1.id}`)).toBeTruthy();
+});
+
+it('truncates spoken notes to 80 characters', () => {
+  expect(truncateNote('short note')).toBe('short note');
+  expect(truncateNote('a'.repeat(100))).toBe(`${'a'.repeat(80)}...`);
 });

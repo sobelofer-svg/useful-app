@@ -1,4 +1,5 @@
 import type { Service } from '@/db/schema';
+import { LIMITS } from '@/features/backup';
 import type { FieldErrors } from '@/lib/formErrors';
 import type { Frequency } from '@/lib/minutes';
 
@@ -39,19 +40,26 @@ export const serviceToForm = (s: Service): ServiceFormValues => ({
   setting: s.setting ?? '',
 });
 
-/** Whole minutes from user text, or null when not a positive whole number. */
+/** Whole minutes from user text, or null when not a whole number from `min` to the backup limit. */
 export function parseMinutes(text: string, min: number): number | null {
   const t = text.trim();
   if (!/^\d+$/.test(t)) return null;
   const n = Number(t);
-  return n >= min ? n : null;
+  return n >= min && n <= LIMITS.minutes ? n : null;
+}
+
+/** Validation message for a minutes field that failed `parseMinutes(text, 1)`. */
+export function minutesError(text: string): string {
+  const t = text.trim();
+  return /^\d+$/.test(t) && Number(t) > LIMITS.minutes
+    ? `Enter ${LIMITS.minutes.toLocaleString('en-US')} minutes or fewer`
+    : 'Enter whole minutes, 1 or more';
 }
 
 export function validateServiceForm(v: ServiceFormValues): FieldErrors {
   const errors: FieldErrors = {};
   if (!v.name.trim()) errors.name = 'Enter a service name or pick a preset';
-  if (parseMinutes(v.minutes, 1) === null)
-    errors.minutesRequired = 'Enter whole minutes, 1 or more';
+  if (parseMinutes(v.minutes, 1) === null) errors.minutesRequired = minutesError(v.minutes);
   return errors;
 }
 

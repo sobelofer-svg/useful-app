@@ -93,16 +93,14 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
             },
           ]}
         >
-          {checked ? (
-            <Text style={{ color: c.textOnPrimary, ...typography.headline }}>{'✓'}</Text>
-          ) : null}
+          {checked ? <Ionicons name="checkmark" size={18} color={c.textOnPrimary} /> : null}
         </View>
         <Text style={[styles.consentText, { color: c.text }]}>{CONSENT_LABEL}</Text>
       </Pressable>
-      <View style={styles.agreeRow}>
-        <Text style={[styles.agreeText, { color: c.textSecondary }]}>
-          By continuing, you agree to the
-        </Text>
+      <Text style={[styles.agreeText, { color: c.textSecondary }]}>
+        By continuing, you agree to the Terms of Use and the Privacy Policy.
+      </Text>
+      <View>
         <Pressable
           testID="terms-link"
           accessibilityRole="link"
@@ -115,7 +113,6 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
             Terms of Use
           </Text>
         </Pressable>
-        <Text style={[styles.agreeText, { color: c.textSecondary }]}>and</Text>
         <Pressable
           testID="privacy-link"
           accessibilityRole="link"
@@ -128,7 +125,6 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
             Privacy Policy
           </Text>
         </Pressable>
-        <Text style={[styles.agreeText, { color: c.textSecondary }]}>.</Text>
       </View>
     </FormScreen>
   );
@@ -164,7 +160,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   consentText: { ...typography.body, flex: 1 },
-  agreeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4 },
   agreeText: { ...typography.footnote },
   link: { minHeight: touchTarget.min, justifyContent: 'center' },
   linkText: { textDecorationLine: 'underline' },

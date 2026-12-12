@@ -239,7 +239,7 @@ function TimelineRow({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${serviceName}, ${formatYmd(item.date)}, ${minutes}, Status: ${status.label}${session.photoPath ? ', has photo' : ''}`}
+        accessibilityLabel={`${serviceName}, ${formatYmd(item.date)}, ${minutes}, Status: ${status.label}${session.note ? `, ${truncateNote(session.note)}` : ''}${session.photoPath ? ', has photo' : ''}`}
         accessibilityHint="Opens this session to edit"
         onPress={onPress}
         style={[styles.row, shape]}
@@ -278,7 +278,7 @@ function TimelineRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${type} contact, ${formatYmd(item.date)}${contact.person ? `, ${contact.person}` : ''}, ${contact.note}${contact.attachmentPath ? ', has attachment' : ''}`}
+      accessibilityLabel={`${type} contact, ${formatYmd(item.date)}${contact.person ? `, ${contact.person}` : ''}, ${truncateNote(contact.note)}${contact.attachmentPath ? ', has attachment' : ''}`}
       accessibilityHint="Opens this contact to edit"
       onPress={onPress}
       style={[styles.row, shape]}
@@ -302,6 +302,12 @@ function TimelineRow({
       ) : null}
     </Pressable>
   );
+}
+
+/** Spoken row labels carry at most the first 80 characters of a note. */
+export function truncateNote(note: string): string {
+  const chars = Array.from(note.trim());
+  return chars.length > 80 ? `${chars.slice(0, 80).join('')}...` : chars.join('');
 }
 
 const styles = StyleSheet.create({

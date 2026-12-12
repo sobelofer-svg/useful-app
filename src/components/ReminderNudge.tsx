@@ -57,7 +57,13 @@ export function ReminderNudge({
           {DAYS.map((d, i) => {
             const on = i === EXAMPLE_DAY;
             return (
-              <View key={i} style={[styles.day, { backgroundColor: on ? c.onHero : c.heroTile }]}>
+              <View
+                key={i}
+                style={[
+                  styles.day,
+                  on ? { backgroundColor: c.onHero } : { borderWidth: 1, borderColor: c.heroTile },
+                ]}
+              >
                 <Text style={[styles.dayText, { color: on ? c.hero : c.onHero }]}>{d}</Text>
               </View>
             );

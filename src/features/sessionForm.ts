@@ -3,7 +3,7 @@ import { attachmentFromPath, type AttachmentState } from '@/lib/attachments';
 import type { FieldErrors } from '@/lib/formErrors';
 import type { SessionStatus } from '@/lib/minutes';
 
-import { parseMinutes } from './serviceForm';
+import { minutesError, parseMinutes } from './serviceForm';
 
 export const STATUS_OPTIONS: readonly { value: SessionStatus; label: string }[] = [
   { value: 'delivered', label: 'Delivered' },
@@ -58,7 +58,7 @@ export function changeStatus(
 export function validateSessionForm(v: SessionFormValues): FieldErrors {
   const errors: FieldErrors = {};
   if (v.status !== 'missed' && parseMinutes(v.minutes, 1) === null) {
-    errors.minutes = 'Enter whole minutes, 1 or more';
+    errors.minutes = minutesError(v.minutes);
   }
   return errors;
 }

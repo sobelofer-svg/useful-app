@@ -57,6 +57,7 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: c.background },
         headerTintColor: c.text,
         headerTitleStyle: { fontWeight: '800', fontSize: 28, letterSpacing: -0.4 },
+        headerTitleAllowFontScaling: true,
         headerTitleAlign: 'left',
         tabBarIconStyle: { marginBottom: 2 },
         headerShadowVisible: false,

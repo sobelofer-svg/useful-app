@@ -453,6 +453,7 @@ describe('subscription', () => {
     await fireEvent(screen.getByTestId('dev-pro-switch'), 'valueChange', true);
     expect(setDevPro).toHaveBeenCalledWith(true);
     expect(screen.getByTestId('restore-purchases')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Restore purchases' })).toBeDisabled();
   });
 });
 
