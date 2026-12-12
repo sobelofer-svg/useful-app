@@ -7,6 +7,51 @@
 <meta name="description" content="Minutelle is a simple phone app for parents to log the IEP services their child receives and compare minutes promised with minutes logged. Join the waitlist.">
 <meta name="theme-color" content="#0F766E">
 <link rel="icon" type="image/png" href="/favicon.png">
+<link rel="canonical" href="https://iep-minutes.netlify.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Minutelle">
+<meta property="og:title" content="Minutelle: IEP Service Log. Get notified at launch">
+<meta property="og:description" content="Minutelle is a simple phone app for parents to log the IEP services their child receives and compare minutes promised with minutes logged. Join the waitlist.">
+<meta property="og:url" content="https://iep-minutes.netlify.app/">
+<meta property="og:image" content="https://iep-minutes.netlify.app/img/icon-192.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Minutelle: IEP Service Log. Get notified at launch">
+<meta name="twitter:description" content="Minutelle is a simple phone app for parents to log the IEP services their child receives and compare minutes promised with minutes logged. Join the waitlist.">
+<meta name="twitter:image" content="https://iep-minutes.netlify.app/img/icon-192.png">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://iep-minutes.netlify.app/#website",
+   "url": "https://iep-minutes.netlify.app/",
+   "name": "Minutelle",
+   "description": "Minutelle is a simple phone app for parents to log the IEP services their child receives and compare minutes promised with minutes logged. Join the waitlist.",
+   "inLanguage": "en-US"
+  },
+  {
+   "@type": "Organization",
+   "@id": "https://iep-minutes.netlify.app/#org",
+   "name": "Minutelle",
+   "url": "https://iep-minutes.netlify.app/",
+   "logo": "https://iep-minutes.netlify.app/img/icon-192.png",
+   "email": "iepminutes@gmail.com"
+  },
+  {
+   "@type": "SoftwareApplication",
+   "name": "Minutelle: IEP Service Log",
+   "applicationCategory": "EducationalApplication",
+   "operatingSystem": "iOS, Android",
+   "description": "Minutelle is a simple phone app for parents to log the IEP services their child receives and compare minutes promised with minutes logged. Join the waitlist.",
+   "image": "https://iep-minutes.netlify.app/img/icon-192.png",
+   "publisher": {
+    "@id": "https://iep-minutes.netlify.app/#org"
+   }
+  }
+ ]
+}
+</script>
 <style>
   :root{--primary:#0F766E;--pressed:#0B5E58;--tint:#E0F2EF;--bg:#F5F7F6;--surface:#fff;--border:#E1E7E5;--text:#13201F;--muted:#4F5D5B;--input:#6B7B78;--mint:#5EEAD4;--deep:#0B4F4A}
   *{box-sizing:border-box}
@@ -52,6 +97,8 @@
   .gallery li{flex:0 0 min(70vw,260px);scroll-snap-align:center}
   .gallery img{display:block;width:100%;height:auto;border-radius:16px;box-shadow:0 6px 20px rgba(19,32,31,.14);background:var(--tint)}
 
+  ul.glinks{margin:0;padding-left:22px}
+  ul.glinks li{margin:6px 0}
   .privacy p{margin:0;color:var(--muted);font-size:15px;max-width:46em}
   footer{margin-top:48px;border-top:1px solid var(--border);padding:24px 0 40px;font-size:14px;color:var(--muted)}
   footer a{display:inline-block;padding:6px 0}
@@ -80,7 +127,7 @@
         <p class="lead">Minutelle is a simple app for parents. Log each service session, see minutes promised next to minutes logged, and export a dated PDF to bring to your next IEP meeting.</p>
       </div>
 
-      <div class="card">
+      <div class="card" id="waitlist">
         <form name="waitlist" method="POST" action="/thanks.html" data-netlify="true" netlify-honeypot="company">
           <input type="hidden" name="form-name" value="waitlist">
           <p class="hidden"><label>Leave this empty: <input name="company"></label></p>
@@ -128,6 +175,17 @@
     <section class="privacy" aria-labelledby="privacy">
       <h2 class="section" id="privacy">Privacy</h2>
       <p>We collect only the email you enter (and whether you ticked the boxes). We use it to tell you when the app launches and, if you said yes, to ask about a short feedback call. We don't sell or share it, and we don't use analytics or ad trackers on this page. Signups are stored by our web host, Netlify. To have your email deleted, write to <a href="mailto:iepminutes@gmail.com">iepminutes@gmail.com</a> and we'll remove it.</p>
+    </section>
+  </div>
+  <div class="wrap">
+    <section aria-labelledby="guides">
+      <h2 class="section" id="guides">Free guides for parents</h2>
+      <ul class="glinks">
+        <li><a href="/guides/how-to-track-iep-service-minutes/">How to track IEP service minutes</a></li>
+        <li><a href="/guides/missed-iep-services/">What to do if IEP services are missed</a></li>
+        <li><a href="/guides/iep-service-log-template/">Free printable IEP service minutes log</a></li>
+        <li><a href="/guides/iep-meeting-prep-checklist/">IEP meeting prep checklist</a></li>
+      </ul>
     </section>
   </div>
 </main>
