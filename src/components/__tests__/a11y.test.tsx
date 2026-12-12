@@ -19,7 +19,9 @@ describe('FieldError', () => {
     const original = Platform.OS;
     Platform.OS = 'android';
     try {
-      await render(<TextField label="Name" value="" onChangeText={() => {}} error="Enter a name" />);
+      await render(
+        <TextField label="Name" value="" onChangeText={() => {}} error="Enter a name" />,
+      );
       expect(AccessibilityInfo.announceForAccessibility).not.toHaveBeenCalled();
     } finally {
       Platform.OS = original;

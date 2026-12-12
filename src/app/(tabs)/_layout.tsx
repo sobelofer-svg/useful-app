@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Redirect, Tabs, useRouter } from 'expo-router';
+import { Redirect, Tabs, useRouter, type ErrorBoundaryProps } from 'expo-router';
 import { Pressable, Text, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CrashScreen } from '@/components/CrashScreen';
 import { useRepos } from '@/db/RepoContext';
 import { useTheme } from '@/theme/useTheme';
 
@@ -21,6 +22,10 @@ const icon = (filled: IconName, outline: IconName) =>
   }) {
     return <Ionicons name={focused ? filled : outline} color={color as string} size={size} />;
   };
+
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return <CrashScreen onRetry={() => void retry()} />;
+}
 
 export default function TabsLayout() {
   const repos = useRepos();
