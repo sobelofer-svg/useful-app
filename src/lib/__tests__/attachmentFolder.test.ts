@@ -77,3 +77,14 @@ describe('attachment folder pointer', () => {
     expect(() => swap.rollback()).not.toThrow();
   });
 });
+
+describe('folderForRows', () => {
+  const { folderForRows } = jest.requireActual('../attachmentFolder');
+  it('keeps the live folder unless the other one holds more of the referenced files', () => {
+    expect(folderForRows(FOLDER_A, 2, 2)).toBe(FOLDER_A);
+    expect(folderForRows(FOLDER_A, 0, 0)).toBe(FOLDER_A);
+    expect(folderForRows(FOLDER_A, 1, 0)).toBe(FOLDER_A);
+    expect(folderForRows(FOLDER_A, 0, 2)).toBe(FOLDER_B);
+    expect(folderForRows(FOLDER_B, 1, 2)).toBe(FOLDER_A);
+  });
+});

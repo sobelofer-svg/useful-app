@@ -1,9 +1,15 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { backupDatabaseSync, deleteDatabaseSync, openDatabaseSync } from 'expo-sqlite';
 
-import { getRawDb } from '@/db/client';
+import { dbOpened, getRawDb } from '@/db/client.web';
 import type { Repositories } from '@/db/repositories';
-import { browserPointerStorage, createFolderSwap, stagingFolder } from '@/lib/attachmentFolder';
+import {
+  browserPointerStorage,
+  createFolderSwap,
+  folderForRows,
+  setLiveFolder,
+  stagingFolder,
+} from '@/lib/attachmentFolder';
 import { attachmentFileName } from '@/lib/attachmentPaths';
 import {
   currentFolder,
@@ -69,12 +75,56 @@ const removeNotLive = (): Promise<void> => {
   return cleanup;
 };
 
+/** How many of `names` exist in `folder`. */
+async function countFiles(folder: string, names: readonly string[]): Promise<number> {
+  const dir = await existingFolderHandle(folder);
+  if (!dir) return 0;
+  let n = 0;
+  for (const name of names) {
+    try {
+      await dir.getFileHandle(name);
+      n += 1;
+    } catch {
+      // Not in this folder.
+    }
+  }
+  return n;
+}
+
+/**
+ * Puts the pointer back on the folder the committed rows use, in case the browser stopped between
+ * the pointer write and the database commit of an import (see `folderForRows`).
+ */
+async function repairPointer(): Promise<void> {
+  const rows = getRawDb().getAllSync<{ path: string | null }>(
+    'SELECT photo_path AS path FROM session WHERE photo_path IS NOT NULL ' +
+      'UNION SELECT attachment_path AS path FROM contact WHERE attachment_path IS NOT NULL',
+  );
+  const names = rows.map((r) => attachmentFileName(r.path)).filter((n): n is string => !!n);
+  if (names.length === 0) return;
+  const live = currentFolder();
+  const other = stagingFolder(live);
+  const target = folderForRows(live, await countFiles(live, names), await countFiles(other, names));
+  const storage = browserPointerStorage();
+  if (target !== live && storage) setLiveFolder(storage, target);
+}
+
 /**
  * For app start and Delete all data: removes attachments read from a backup that was never
- * imported (or the folder an import replaced). Never throws.
+ * imported (or the folder an import replaced). Never throws. Waits until this tab has opened the
+ * database: a second tab (which cannot open it) must not remove the folder an import in the first
+ * tab is filling or has just made live.
  */
 export function clearOldBackups(): void {
-  discardStagedBackup();
+  void (async () => {
+    try {
+      await dbOpened;
+      await repairPointer();
+    } catch {
+      return; // database not usable here; leave the folders alone
+    }
+    await removeNotLive();
+  })();
 }
 
 /** Removes the not-live folder: files from a chosen backup are child data. Never throws. */
@@ -156,12 +206,22 @@ async function saveStaged(folder: string, path: string, parts: Uint8Array[]) {
   const name = attachmentFileName(path);
   if (!name) throw new BackupError('Unexpected attachment path.');
   const dir = await stagingFolderHandle(folder);
-  const handle = await dir!.getFileHandle(name, { create: true });
-  const writable = await handle.createWritable();
   try {
-    await writable.write(new Blob(parts as BlobPart[]));
-  } finally {
+    const handle = await dir!.getFileHandle(name, { create: true });
+    const writable = await handle.createWritable();
+    try {
+      await writable.write(new Blob(parts as BlobPart[]));
+    } catch (e) {
+      await writable.abort().catch(() => {});
+      throw e;
+    }
     await writable.close();
+  } catch (e) {
+    // Browser storage full: the same neutral message as on the phone.
+    if (e instanceof DOMException && e.name === 'QuotaExceededError') {
+      throw new NotEnoughSpaceError('import');
+    }
+    throw e;
   }
 }
 
@@ -212,22 +272,24 @@ async function chooseFile(): Promise<Blob | null> {
 export async function pickBackup(): Promise<PickResult> {
   const file = await chooseFile();
   if (!file) return { status: 'canceled' };
+  let queue: ReturnType<typeof createStagingQueue> | null = null;
   try {
     assertArchiveSize(file.size);
     await assertFreeSpace(file.size, 'import');
     await removeNotLive(); // left by an earlier attempt
     const folder = stagingFolder(currentFolder());
     await stagingFolderHandle(folder);
-    const queue = createStagingQueue({
+    queue = createStagingQueue({
       save: (path, parts) => saveStaged(folder, path, parts),
       remove: (path) => removeStaged(folder, path),
     });
+    const staging = queue;
     const source = blobByteSource(file);
     const parsed = await readArchiveStream(
       {
         // Waiting for pending file writes keeps memory to about one attachment.
         read: async (max) => {
-          await queue.settled();
+          await staging.settled();
           return source.read(max);
         },
       },
@@ -237,6 +299,9 @@ export async function pickBackup(): Promise<PickResult> {
     await verifyStaged(parsed.files);
     return { status: 'ok', parsed };
   } catch (e) {
+    // A failed read still closes the entry it was in, which queues one more write: let it finish
+    // first, or it would recreate the folder after the removal and leave child data behind.
+    await queue?.settled().catch(() => {});
     await removeNotLive();
     throw e;
   }

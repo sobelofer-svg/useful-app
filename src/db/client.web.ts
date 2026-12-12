@@ -20,11 +20,21 @@ function wrap(expoDb: SQLiteDatabase): Handle {
 let current: Handle | null = null;
 let closed = false;
 
+let markOpened: () => void = () => {};
+/**
+ * Resolves once this tab has opened the database. The browser database allows one connection, so
+ * a tab that never gets here (another tab has the app open) must not touch shared browser files.
+ */
+export const dbOpened: Promise<void> = new Promise((resolve) => {
+  markOpened = resolve;
+});
+
 /** Opens the first connection. Call once at start, before any other database call. */
 export async function initDb(): Promise<void> {
   if (current && !closed) return;
   current = wrap(await openDatabaseAsync(DB_NAME));
   closed = false;
+  markOpened();
 }
 
 const ready = (): Handle => {

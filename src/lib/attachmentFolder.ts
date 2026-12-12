@@ -73,3 +73,14 @@ export function createFolderSwap(storage: PointerStorage): FolderSwap {
     },
   };
 }
+
+/**
+ * The folder that should be live, given how many of the files the database references are in
+ * each folder. The pointer (localStorage) and the rows (SQLite) are two stores, so a browser crash
+ * in the middle of an import can leave one updated and not the other. The committed rows decide:
+ * when the other folder holds more of their files, the pointer is wrong and is put back, so the
+ * start-up clean-up never deletes the folder the data uses.
+ */
+export function folderForRows(live: string, liveHits: number, otherHits: number): string {
+  return otherHits > liveHits ? stagingFolder(live) : live;
+}
