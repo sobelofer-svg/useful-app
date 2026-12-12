@@ -1,15 +1,25 @@
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import migrations from '../../drizzle/migrations';
 import { CrashScreen } from '@/components/CrashScreen';
-import { db } from '@/db/client';
+import { migrateWithSafetyCopy } from '@/db/migrateWithSafetyCopy';
 import { useTheme } from '@/theme/useTheme';
 
 function Migrated({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
   const { c } = useTheme();
-  const { success, error } = useMigrations(db, migrations);
+  const [state, setState] = useState<{ success: boolean; error?: unknown }>({ success: false });
+  const { success, error } = state;
+
+  useEffect(() => {
+    let cancelled = false;
+    migrateWithSafetyCopy().then(
+      () => !cancelled && setState({ success: true }),
+      (e) => !cancelled && setState({ success: false, error: e ?? new Error('migration failed') }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (error) {
     // Raw error text is never shown. Details are not logged either (no reporting SDKs).
@@ -31,7 +41,7 @@ function Migrated({ children, onRetry }: { children: ReactNode; onRetry: () => v
   return <>{children}</>;
 }
 
-/** Runs migrations; "Try again" remounts so useMigrations runs again from scratch. */
+/** Runs migrations; "Try again" remounts so migration runs again from scratch. */
 export function DatabaseGate({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   return (

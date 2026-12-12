@@ -1,6 +1,7 @@
-import { Directory, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 
 import { deleteAllAttachments } from '@/lib/attachments';
+import { BACKUP_SUFFIX, RESTORING_SUFFIX } from '@/db/safetyFiles';
 import { SETTING_KEYS, type Repositories } from '@/db/repositories';
 
 import { deleteChildWithFiles } from './deleteCascade';
@@ -33,19 +34,42 @@ export function clearTempFiles(): void {
   }
 }
 
+/**
+ * Removes the migration safety copy and restore temp file next to the database; they hold full
+ * copies of the data. Never throws.
+ */
+export function clearDbSafetyFiles(dbPath: string): void {
+  const base = dbPath.startsWith('file://') ? dbPath : `file://${dbPath}`;
+  for (const suffix of [BACKUP_SUFFIX, RESTORING_SUFFIX]) {
+    try {
+      const file = new File(`${base}${suffix}`);
+      if (file.exists) file.delete();
+    } catch {
+      // Best effort.
+    }
+  }
+}
+
 export type DeleteAllDeps = {
   cancelNotifications: () => Promise<void>;
   deleteAttachments: () => void;
-  clearReports: () => void;
+  clearReports: () => void | Promise<void>;
 };
 
 const defaultDeps: DeleteAllDeps = {
   cancelNotifications: cancelAllNotifications,
   deleteAttachments: deleteAllAttachments,
-  clearReports: () => {
+  clearReports: async () => {
     clearOldReports();
     clearOldBackups();
     clearTempFiles();
+    try {
+      // Loaded on demand: importing the client opens the database.
+      const { getRawDb } = await import('@/db/client');
+      clearDbSafetyFiles(getRawDb().databasePath);
+    } catch {
+      // Database handle unavailable; nothing to locate.
+    }
   },
 };
 
@@ -76,5 +100,5 @@ export async function deleteAllData(
     // The rows are already deleted; compaction only removes leftovers from the file.
   }
   deps.deleteAttachments();
-  deps.clearReports();
+  await deps.clearReports();
 }

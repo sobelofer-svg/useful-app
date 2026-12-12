@@ -61,7 +61,9 @@ jest.mock('expo-file-system', () => {
     get exists() {
       return mockExists;
     }
-    copy(dest: File) {
+    // Async like expo-file-system 58: the copy is only done once the promise resolves.
+    async copy(dest: File) {
+      await Promise.resolve();
       mockCopy(this.uri, dest.uri);
     }
     delete() {
@@ -103,6 +105,14 @@ beforeEach(() => {
 });
 
 describe('saveAttachment', () => {
+  it('finishes copying the photo before deleting the cache source', async () => {
+    const order: string[] = [];
+    mockCopy.mockImplementation(() => order.push('copy'));
+    mockDelete.mockImplementation(() => order.push('delete'));
+    await saveAttachment('file:///cache/ImagePicker/ABC.PNG');
+    expect(order).toEqual(['copy', 'delete']);
+  });
+
   it('downscales to 1600px, saves JPEG 0.7 into the attachments folder, returns a relative path', async () => {
     const rel = await saveAttachment('file:///cache/ImagePicker/ABC.PNG?x=1');
     expect(rel).toMatch(/^attachments\/[a-z0-9]+-[a-z0-9]+\.jpg$/);

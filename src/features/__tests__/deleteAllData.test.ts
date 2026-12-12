@@ -1,10 +1,26 @@
 /** @jest-environment node */
 import { makeRepos } from '@/test/makeRepos';
 
-import { deleteAllData } from '../deleteAllData';
+import { clearDbSafetyFiles, deleteAllData } from '../deleteAllData';
 
 jest.mock('expo-notifications', () => ({ cancelAllScheduledNotificationsAsync: jest.fn() }));
-jest.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
+const mockFiles = new Set<string>();
+jest.mock('expo-file-system', () => ({
+  Directory: class {},
+  File: class {
+    uri: string;
+    constructor(uri: string) {
+      this.uri = uri;
+    }
+    get exists() {
+      return mockFiles.has(this.uri);
+    }
+    delete() {
+      mockFiles.delete(this.uri);
+    }
+  },
+  Paths: {},
+}));
 jest.mock('expo-print', () => ({}));
 jest.mock('expo-sharing', () => ({}));
 
@@ -112,4 +128,12 @@ it('keeps the reminder and the data when the database delete fails', async () =>
   await expect(deleteAllData(repos, deps)).rejects.toThrow('db');
   expect(deps.cancelNotifications).not.toHaveBeenCalled();
   expect(deps.deleteAttachments).not.toHaveBeenCalled();
+});
+
+it('deletes the .pre-migration and .restoring files next to the database', () => {
+  mockFiles.add('file:///db/iep-tracker.db.pre-migration');
+  mockFiles.add('file:///db/iep-tracker.db.restoring');
+  mockFiles.add('file:///db/iep-tracker.db');
+  clearDbSafetyFiles('/db/iep-tracker.db');
+  expect([...mockFiles]).toEqual(['file:///db/iep-tracker.db']);
 });
