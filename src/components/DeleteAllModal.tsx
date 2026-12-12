@@ -11,10 +11,13 @@ import {
 
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
+import { platformFeatures } from '@/lib/platformFeatures';
 import { radii, spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 export const DELETE_CONFIRM_WORD = 'DELETE';
+
+const fromPlace = platformFeatures(Platform.OS).isWeb ? 'from this browser' : 'from this phone';
 
 /** Pure: does the typed text confirm deletion? Exact word, surrounding spaces ignored. */
 export const isDeleteConfirmed = (text: string) => text.trim() === DELETE_CONFIRM_WORD;
@@ -53,8 +56,8 @@ export function DeleteAllModal({
               Delete all data?
             </Text>
             <Text style={[styles.body, { color: c.textSecondary }]}>
-              This permanently removes your child, services, sessions, contacts, photos and settings
-              from this phone. It cannot be undone.
+              This permanently removes your child, services, sessions, contacts, photos and settings{' '}
+              {fromPlace}. It cannot be undone.
             </Text>
             <TextField
               label={`Type ${DELETE_CONFIRM_WORD} to confirm`}

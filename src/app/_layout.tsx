@@ -12,7 +12,11 @@ import { clearOldBackups } from '@/features/backupFiles';
 import { EntitlementsProvider } from '@/features/EntitlementsProvider';
 import { rescheduleReminderOnStart } from '@/features/reminders';
 import { clearOldReports } from '@/features/exportReport';
+import { installWebAlert } from '@/lib/webAlert';
 import { useTheme } from '@/theme/useTheme';
+
+// Web: confirmations use the browser's dialogs (react-native-web's Alert does nothing).
+installWebAlert();
 
 const repos = createRepositories(db);
 

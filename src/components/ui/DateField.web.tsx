@@ -59,7 +59,8 @@ const inputStyle = {
   paddingLeft: spacing.lg,
   paddingRight: spacing.lg,
   fontSize: typography.body.fontSize,
-  fontFamily: 'inherit',
+  // Same stack react-native-web uses for Text; 'inherit' picked up the page's serif default.
+  fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
   boxSizing: 'border-box',
 } as const;
 

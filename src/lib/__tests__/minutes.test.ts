@@ -603,3 +603,23 @@ describe('display rounding happens exactly once', () => {
     }
   });
 });
+
+describe('IEP that started today (web W1 check of "Since IEP start 30 of 4 min")', () => {
+  it('promises one day of a weekly service and counts all minutes logged that day', () => {
+    const iep = { iepStartDate: '2026-12-12', iepEndDate: '2027-12-11' };
+    const service = svc({ minutesRequired: 30, frequency: 'week', startDate: '2026-12-12' });
+    const toDate = iepToDateRange(iep, '2026-12-12')!;
+    expect(toDate).toEqual({ start: '2026-12-12', end: '2026-12-12' });
+    const s = summarizeService(
+      service,
+      [{ date: '2026-12-12', status: 'delivered', minutes: 30 }],
+      toDate,
+      iep,
+    );
+    // 30 * 1 day / 7 = 4.29: prorated by design, so "30 of 4 min" on day one is expected.
+    expect(roundMinutes(s.promisedMinutes)).toBe(4);
+    expect(s.loggedMinutes).toBe(30);
+    // This month (Dec 12..31 = 20 days inside the IEP): 30 * 20 / 7 = 85.7.
+    expect(roundMinutes(promisedMinutes(service, monthRange('2026-12-12'), iep))).toBe(86);
+  });
+});

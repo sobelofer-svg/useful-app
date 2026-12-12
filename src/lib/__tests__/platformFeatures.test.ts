@@ -8,6 +8,7 @@ describe('platformFeatures', () => {
       appLock: true,
       camera: true,
       webComingSoon: true,
+      dataPlace: 'on this phone',
     });
   });
 
@@ -18,6 +19,7 @@ describe('platformFeatures', () => {
       appLock: false,
       camera: false,
       webComingSoon: false,
+      dataPlace: 'in this browser',
     });
   });
 });

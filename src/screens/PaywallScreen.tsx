@@ -54,6 +54,9 @@ export function PaywallScreen({
     void loadPlans();
   }, [loadPlans]);
 
+  // Web preview with every feature unlocked: no Free/Paid comparison, nothing to buy.
+  const webPreview = isWebBuild && ent.isPro;
+
   const plans = ent.plans.status === 'ready' ? ent.plans.plans : [];
   const plan = plans.find((p) => p.id === selected) ?? plans[0];
 
@@ -127,36 +130,42 @@ export function PaywallScreen({
       {reason ? (
         <Text style={[styles.body, { color: c.textSecondary }]}>{PAYWALL_REASON_TEXT[reason]}</Text>
       ) : null}
-      <Text style={[styles.body, { color: c.textSecondary }]}>
-        Logging sessions and contacts, and viewing your records, are always free.
-      </Text>
+      {webPreview ? null : (
+        <>
+          <Text style={[styles.body, { color: c.textSecondary }]}>
+            Logging sessions and contacts, and viewing your records, are always free.
+          </Text>
 
-      <View style={[styles.table, { borderColor: c.border, backgroundColor: c.surface }]}>
-        <View style={styles.tableRow}>
-          <Text style={[styles.feature, styles.head, { color: c.textSecondary }]}>Feature</Text>
-          <Text style={[styles.cell, styles.head, { color: c.textSecondary }]}>Free</Text>
-          <Text style={[styles.cell, styles.head, { color: c.textSecondary }]}>Paid</Text>
-        </View>
-        {COMPARISON.map((row) => (
-          <View
-            key={row.feature}
-            accessible
-            accessibilityLabel={`${row.feature}. Free: ${row.free}. Paid: ${row.paid}.`}
-            style={[
-              styles.tableRow,
-              { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth },
-            ]}
-          >
-            <Text style={[styles.feature, { color: c.text }]}>{row.feature}</Text>
-            <Text style={[styles.cell, { color: c.text }]}>{row.free}</Text>
-            <Text style={[styles.cell, { color: c.text }]}>{row.paid}</Text>
+          <View style={[styles.table, { borderColor: c.border, backgroundColor: c.surface }]}>
+            <View style={styles.tableRow}>
+              <Text style={[styles.feature, styles.head, { color: c.textSecondary }]}>Feature</Text>
+              <Text style={[styles.cell, styles.head, { color: c.textSecondary }]}>Free</Text>
+              <Text style={[styles.cell, styles.head, { color: c.textSecondary }]}>Paid</Text>
+            </View>
+            {COMPARISON.map((row) => (
+              <View
+                key={row.feature}
+                accessible
+                accessibilityLabel={`${row.feature}. Free: ${row.free}. Paid: ${row.paid}.`}
+                style={[
+                  styles.tableRow,
+                  { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth },
+                ]}
+              >
+                <Text style={[styles.feature, { color: c.text }]}>{row.feature}</Text>
+                <Text style={[styles.cell, { color: c.text }]}>{row.free}</Text>
+                <Text style={[styles.cell, { color: c.text }]}>{row.paid}</Text>
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
+        </>
+      )}
 
       {isWebBuild ? (
         <Text testID="web-plans-note" style={[styles.body, { color: c.text }]}>
-          Plans are available in the phone app.
+          {webPreview
+            ? 'Every feature is available in this web preview. Plans are available in the phone app.'
+            : 'Plans are available in the phone app.'}
         </Text>
       ) : ent.isPro ? (
         <View style={styles.gap}>
@@ -265,8 +274,9 @@ export function PaywallScreen({
         </Pressable>
       </View>
       <Text style={[styles.foot, { color: c.textSecondary }]}>
-        Purchases are handled by the store and RevenueCat. Your child&apos;s records are never sent
-        with a purchase. Not legal advice.
+        {isWebBuild
+          ? 'Not legal advice.'
+          : "Purchases are handled by the store and RevenueCat. Your child's records are never sent with a purchase. Not legal advice."}
       </Text>
     </FormScreen>
   );

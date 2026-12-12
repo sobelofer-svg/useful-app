@@ -397,10 +397,14 @@ export function SettingsScreen({
   };
 
   const startDelete = () =>
-    Alert.alert('Delete all data?', 'This removes everything stored by this app on this phone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Continue', style: 'destructive', onPress: () => setConfirmOpen(true) },
-    ]);
+    Alert.alert(
+      'Delete all data?',
+      `This removes everything stored by this app ${features.dataPlace}.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Continue', style: 'destructive', onPress: () => setConfirmOpen(true) },
+      ],
+    );
 
   const confirmDelete = async () => {
     if (!deleteGuard.begin()) return;
