@@ -2,7 +2,9 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import { makeRepos } from '@/test/makeRepos';
 
-import { LIMITS, readArchive } from '../backup';
+import { readArchive } from '@/test/archive';
+
+import { LIMITS } from '../backup';
 import {
   PRE_IMPORT_COPY_NAME,
   createPreImportCopy,
@@ -37,18 +39,23 @@ function seed() {
   return repos;
 }
 
-function incoming() {
+/** What `pickBackup` returns for a backup with no photos: rows plus an (empty) staging folder. */
+async function incoming() {
   const source = seed();
   source.child.update(source.child.list()[0].id, { name: 'Kai' });
-  const { archive } = capture(source);
-  return readArchive(archive);
+  const archive = await capture(source);
+  new Directory(Paths.document, 'attachments-import').create({
+    idempotent: true,
+    intermediates: true,
+  });
+  return { data: (await readArchive(archive)).data, files: [] as string[] };
 }
 
-function capture(repos: ReturnType<typeof makeRepos>) {
-  createPreImportCopy(repos, { appVersion: '1.0.0' });
+async function capture(repos: ReturnType<typeof makeRepos>) {
+  await createPreImportCopy(repos, { appVersion: '1.0.0' });
   const archive = copyFile().bytesSync();
   removePreImportCopy();
-  return { archive };
+  return archive;
 }
 
 afterEach(() => {
@@ -62,28 +69,28 @@ afterEach(() => {
 const never = () => Promise.reject(new Error('should not ask'));
 
 describe('safety copy before import', () => {
-  it('writes a readable archive of the current data', () => {
-    expect(createPreImportCopy(seed(), { appVersion: '1.0.0' })).toBe('created');
-    const parsed = readArchive(copyFile().bytesSync());
+  it('writes a readable archive of the current data', async () => {
+    expect(await createPreImportCopy(seed(), { appVersion: '1.0.0' })).toBe('created');
+    const parsed = await readArchive(copyFile().bytesSync());
     expect(parsed.data.children.map((c) => c.name)).toEqual(['Sam']);
     expect(parsed.data.sessions).toHaveLength(1);
   });
 
-  it('reports no_data for an empty phone and writes nothing', () => {
-    expect(createPreImportCopy(makeRepos(), { appVersion: '1.0.0' })).toBe('no_data');
+  it('reports no_data for an empty phone and writes nothing', async () => {
+    expect(await createPreImportCopy(makeRepos(), { appVersion: '1.0.0' })).toBe('no_data');
     expect(copyFile().exists).toBe(false);
   });
 
   it('creates the copy before the data is replaced, and removes it after success', async () => {
     const repos = seed();
-    const parsed = incoming();
+    const parsed = await incoming();
     let existedAtSwap = false;
-    let archivedName = '';
+    let copyAtSwap = new Uint8Array();
     const store: AttachmentStore = {
       stage: () => {},
       swap: () => {
         existedAtSwap = copyFile().exists;
-        archivedName = readArchive(copyFile().bytesSync()).data.children[0].name;
+        copyAtSwap = copyFile().bytesSync().slice(); // the swap callback cannot await
       },
       rollback: () => {},
       commit: () => {},
@@ -95,7 +102,7 @@ describe('safety copy before import', () => {
     });
     expect(summary?.children).toBe(1);
     expect(existedAtSwap).toBe(true);
-    expect(archivedName).toBe('Sam'); // the old data, not the incoming data
+    expect((await readArchive(copyAtSwap)).data.children[0].name).toBe('Sam'); // the old data, not the incoming data
     expect(repos.child.list().map((c) => c.name)).toEqual(['Kai']);
     expect(copyFile().exists).toBe(false);
   });
@@ -111,14 +118,14 @@ describe('safety copy before import', () => {
       commit: jest.fn(),
     };
     await expect(
-      importWithSafetyCopy(repos, incoming(), {
+      importWithSafetyCopy(repos, await incoming(), {
         appVersion: '1.0.0',
         continueWithoutCopy: never,
         store,
       }),
     ).rejects.toThrow('disk');
     expect(copyFile().exists).toBe(true);
-    expect(readArchive(copyFile().bytesSync()).data.children[0].name).toBe('Sam');
+    expect((await readArchive(copyFile().bytesSync())).data.children[0].name).toBe('Sam');
     expect(repos.child.list().map((c) => c.name)).toEqual(['Sam']);
   });
 
@@ -127,7 +134,7 @@ describe('safety copy before import', () => {
     const rows = Array.from({ length: LIMITS.children + 1 }, () => ({ name: 'x' }));
     jest.spyOn(repos.child, 'list').mockReturnValue(rows as never);
     const ask = jest.fn().mockResolvedValue(false);
-    const result = await importWithSafetyCopy(repos, incoming(), {
+    const result = await importWithSafetyCopy(repos, await incoming(), {
       appVersion: '1.0.0',
       continueWithoutCopy: ask,
     });
@@ -144,7 +151,7 @@ describe('safety copy before import', () => {
     jest
       .spyOn(repos.child, 'list')
       .mockReturnValueOnce(Array.from({ length: LIMITS.children + 1 }, () => real[0]));
-    const result = await importWithSafetyCopy(repos, incoming(), {
+    const result = await importWithSafetyCopy(repos, await incoming(), {
       appVersion: '1.0.0',
       continueWithoutCopy: jest.fn().mockResolvedValue(true),
     });
@@ -155,7 +162,7 @@ describe('safety copy before import', () => {
 
   it('is removed by Delete all data', async () => {
     const repos = seed();
-    createPreImportCopy(repos, { appVersion: '1.0.0' });
+    await createPreImportCopy(repos, { appVersion: '1.0.0' });
     expect(copyFile().exists).toBe(true);
     await deleteAllData(repos);
     expect(copyFile().exists).toBe(false);
