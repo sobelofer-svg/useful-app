@@ -3,6 +3,8 @@ import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
 import { CrashScreen } from '@/components/CrashScreen';
 import { migrateWithSafetyCopy } from '@/db/migrateWithSafetyCopy';
+import { storageProblemMessage, type StorageProblemMessage } from '@/lib/storageProblem';
+import { checkStorage } from '@/lib/webStorage';
 import { platformFeatures } from '@/lib/platformFeatures';
 import { useTheme } from '@/theme/useTheme';
 
@@ -17,20 +19,36 @@ export const openErrorMessage = (os: string) =>
 
 function Migrated({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
   const { c } = useTheme();
-  const [state, setState] = useState<{ success: boolean; error?: unknown }>({ success: false });
-  const { success, error } = state;
+  const [state, setState] = useState<{
+    success: boolean;
+    error?: unknown;
+    problem?: StorageProblemMessage;
+  }>({ success: false });
+  const { success, error, problem } = state;
 
   useEffect(() => {
     let cancelled = false;
-    migrateWithSafetyCopy().then(
-      () => !cancelled && setState({ success: true }),
-      (e) => !cancelled && setState({ success: false, error: e ?? new Error('migration failed') }),
-    );
+    checkStorage()
+      .then(async (status) => {
+        const found = storageProblemMessage(status);
+        if (found) return found;
+        await migrateWithSafetyCopy();
+        return null;
+      })
+      .then(
+        (found) =>
+          !cancelled && setState(found ? { success: false, problem: found } : { success: true }),
+        (e) =>
+          !cancelled && setState({ success: false, error: e ?? new Error('migration failed') }),
+      );
     return () => {
       cancelled = true;
     };
   }, []);
 
+  if (problem) {
+    return <CrashScreen title={problem.title} message={problem.message} onRetry={onRetry} />;
+  }
   if (error) {
     // Raw error text is never shown. Details are not logged either (no reporting SDKs).
     return (

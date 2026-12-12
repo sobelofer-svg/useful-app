@@ -22,6 +22,7 @@ import { FormScreen } from '@/components/ui/Screen';
 import { TimeField } from '@/components/ui/TimeField';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '@/config';
 import { useRepos } from '@/db/RepoContext';
+import { BROWSER_CLEARING_NOTE } from '@/lib/storageProblem';
 import { BackupError, formatSummary, summarizeBackup } from '@/features/backup';
 import {
   discardStagedBackup,
@@ -559,6 +560,9 @@ export function SettingsScreen({
             keep it somewhere private. Importing replaces all data {features.dataPlace} and restores
             reminder settings{features.appLock ? ', but not app lock' : ''}. It is always free.
           </Text>
+          {features.isWeb ? (
+            <Text style={[styles.hint, { color: c.textSecondary }]}>{BROWSER_CLEARING_NOTE}</Text>
+          ) : null}
         </View>
       </Section>
 

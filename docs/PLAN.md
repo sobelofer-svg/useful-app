@@ -141,7 +141,8 @@ Each task is one Builder run. The Bug Tester checks at the end of each milestone
 - **W1 Web app starts and stores data.** Done: metro config (wasm, COOP/COEP), `app.json` web output "single", web files for the database client, safety copy, purchases client, date/time fields, reminders, app lock and screen privacy, `platformFeatures`, web wording on Welcome/consent, tests.
 - **W2 Attachments and PDF.** Done (OPFS files, canvas resize, hidden-iframe print).  `attachments.web.ts`, `reportPhotos.web.ts`, an async `useAttachmentUri` hook. PDF via a hidden iframe print reusing `buildReportHtml` and `buildPrepSheetHtml` with an `@page` margin and the document title `IEP-report-YYYY-MM-DD`. Pure `buildPrintDocument` tests check "Not legal advice" is on every page footer.
 - **W3 Backup export and import,** byte-compatible with the phone: reuse `backup.ts`; Blob download named `IEP-backup-YYYY-MM-DD.ieptracker`; a `blobByteSource` reader; the attachments-folder pointer kept in localStorage and switched inside the DB transaction; a golden backup file test. Also check Delete all data on web.
-- **W4 Hosting.** `public/_headers` (COOP same-origin, COEP require-corp, strict CSP with `connect-src 'self'`, `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`), `_redirects` for the SPA, `navigator.storage.persist()`, neutral messages for a second open tab and for no available storage, a Jest check on `_headers`. Private Netlify preview.
+- **W4 Hosting.** Done (see docs/WEB.md; CSP connect-src also allows blob:).
+  Original scope: `public/_headers` (COOP same-origin, COEP require-corp, strict CSP with `connect-src 'self'`, `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`), `_redirects` for the SPA, `navigator.storage.persist()`, neutral messages for a second open tab and for no available storage, a Jest check on `_headers`. Private Netlify preview.
 
 ### Open decisions for the owner
 
