@@ -6,6 +6,7 @@ import { radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 import { FieldError } from './TextField';
+import { useDraftText } from './useDraftText';
 
 type Props = {
   label: string;
@@ -21,6 +22,7 @@ type Props = {
 export function DateField({ label, value, onChange, error, maximumDate, testID }: Props) {
   const { c, scheme } = useTheme();
   const id = useId();
+  const [draft, onText] = useDraftText(value, isValidYmd, onChange);
   return (
     <View style={styles.wrap}>
       <Text nativeID={`${id}-label`} style={[styles.label, { color: c.text }]}>
@@ -32,12 +34,9 @@ export function DateField({ label, value, onChange, error, maximumDate, testID }
         'data-testid': testID,
         'aria-labelledby': `${id}-label`,
         'aria-invalid': error ? true : undefined,
-        value: isValidYmd(value) ? value : '',
+        value: draft,
         max: maximumDate && isValidYmd(maximumDate) ? maximumDate : undefined,
-        onChange: (e: { target: { value: string } }) => {
-          // An empty value means the user cleared a part of the date; keep the last valid one.
-          if (isValidYmd(e.target.value)) onChange(e.target.value);
-        },
+        onChange: (e: { target: { value: string } }) => onText(e.target.value),
         style: {
           ...inputStyle,
           backgroundColor: c.surface,

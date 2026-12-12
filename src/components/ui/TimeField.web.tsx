@@ -5,6 +5,8 @@ import { parseReminderTime } from '@/features/reminders';
 import { radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
+import { useDraftText } from './useDraftText';
+
 type Props = {
   label: string;
   value: string; // HH:mm, 24 hour
@@ -12,10 +14,13 @@ type Props = {
   testID?: string;
 };
 
+const isValidTime = (t: string) => Boolean(parseReminderTime(t));
+
 /** Web: the browser's own time input. Its value is already HH:mm. */
 export function TimeField({ label, value, onChange, testID }: Props) {
   const { c, scheme } = useTheme();
   const id = useId();
+  const [draft, onText] = useDraftText(value, isValidTime, onChange);
   return (
     <View style={styles.wrap}>
       <Text nativeID={`${id}-label`} style={[styles.label, { color: c.text }]}>
@@ -26,10 +31,8 @@ export function TimeField({ label, value, onChange, testID }: Props) {
         id,
         'data-testid': testID,
         'aria-labelledby': `${id}-label`,
-        value: parseReminderTime(value) ? value : '',
-        onChange: (e: { target: { value: string } }) => {
-          if (parseReminderTime(e.target.value)) onChange(e.target.value);
-        },
+        value: draft,
+        onChange: (e: { target: { value: string } }) => onText(e.target.value),
         style: {
           ...inputStyle,
           backgroundColor: c.surface,
