@@ -563,6 +563,30 @@ describe('applyBackup with staged files', () => {
     expect(liveNames()).toEqual(['a.jpg']);
   });
 
+  it('exporting while an import is waiting for confirmation keeps the staged files', async () => {
+    const repos = seed();
+    writeLive('a.jpg', bytes(1, 2, 3));
+    const picked = await (async () => {
+      const f = new File(Paths.cache, 'picked.bin');
+      f.create({ overwrite: true });
+      f.writeSync(
+        await makeArchive(importableData(), new Map([['attachments/new.jpg', bytes(9, 9)]])),
+      );
+      jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: f.uri, name: 'x.ieptracker' }],
+      } as DocumentPicker.DocumentPickerResult);
+      return pickBackup();
+    })();
+    expect(picked.status).toBe('ok');
+    if (picked.status !== 'ok') return;
+    await exportBackup(repos, { exportedOn: '2026-12-09', appVersion: '1.0.0' });
+    expect(new File(STAGING(), 'new.jpg').exists).toBe(true);
+    // The import can still be applied afterwards.
+    expect(applyBackup(repos, picked.parsed).children).toBe(1);
+    expect(new File(new Directory(Paths.document, 'attachments'), 'new.jpg').exists).toBe(true);
+  });
+
   it('clearOldBackups also removes staged files that were never imported', () => {
     importable();
     clearOldBackups();
@@ -592,6 +616,7 @@ describe('export limits on disk', () => {
     ).rejects.toThrow(/too large to export/);
     jest.restoreAllMocks();
     expect(new File(Paths.cache, 'IEP-backup-2026-12-09.ieptracker').exists).toBe(false);
+    expect(new File(Paths.cache, 'IEP-backup-2026-12-09.ieptracker.tmp').exists).toBe(false);
   });
 });
 

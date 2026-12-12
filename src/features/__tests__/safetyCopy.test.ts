@@ -107,6 +107,35 @@ describe('safety copy before import', () => {
     expect(copyFile().exists).toBe(false);
   });
 
+  it('keeps the previous copy, and leaves no temp file, when writing a new copy fails', async () => {
+    const repos = seed();
+    expect(await createPreImportCopy(repos, { appVersion: '1.0.0' })).toBe('created');
+    const before = copyFile().bytesSync().slice();
+    const dir = new Directory(Paths.document, 'attachments');
+    dir.create({ idempotent: true, intermediates: true });
+    const photo = new File(dir, 'p.jpg');
+    photo.create();
+    photo.writeSync(new Uint8Array([1]));
+    const row = repos.session.list()[0];
+    repos.session.update(row.id, { photoPath: 'attachments/p.jpg' });
+    jest
+      .spyOn(File.prototype, 'bytes')
+      .mockResolvedValue(new Uint8Array(LIMITS.attachmentBytes + 1));
+    expect(await createPreImportCopy(repos, { appVersion: '1.0.0' })).toBe('too_large');
+    jest.restoreAllMocks();
+    expect(copyFile().bytesSync()).toEqual(before);
+    expect(new File(Paths.document, `${PRE_IMPORT_COPY_NAME}.tmp`).exists).toBe(false);
+  });
+
+  it('replaces the previous copy when a new one is written', async () => {
+    const repos = seed();
+    await createPreImportCopy(repos, { appVersion: '1.0.0' });
+    repos.child.update(repos.child.list()[0].id, { name: 'Lee' });
+    expect(await createPreImportCopy(repos, { appVersion: '1.0.0' })).toBe('created');
+    expect((await readArchive(copyFile().bytesSync())).data.children[0].name).toBe('Lee');
+    expect(new File(Paths.document, `${PRE_IMPORT_COPY_NAME}.tmp`).exists).toBe(false);
+  });
+
   it('keeps the copy and the existing data when the import fails', async () => {
     const repos = seed();
     const store: AttachmentStore = {

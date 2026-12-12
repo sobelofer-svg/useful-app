@@ -346,6 +346,53 @@ describe('streaming', () => {
     expect([...parsed.files.get('attachments/b.png')!]).toEqual([4, 5]);
   });
 
+  it('continues a CRC-32 over several chunks', () => {
+    const all = new Uint8Array([1, 2, 3, 4, 5, 6, 7]);
+    expect(crc32(all.subarray(4), crc32(all.subarray(0, 4)))).toBe(crc32(all));
+    expect(crc32(new Uint8Array(0))).toBe(0);
+  });
+
+  it('rejects a stored photo whose bytes no longer match the CRC in its header', async () => {
+    const bytes = (await makeArchive(sampleData(), files())).slice();
+    // Photos are stored uncompressed: flip one byte of a.jpg's data, leaving every size intact.
+    const at = bytes.findIndex((b, i) => b === 1 && bytes[i + 1] === 2 && bytes[i + 2] === 3);
+    bytes[at] = 9;
+    await expect(readArchive(bytes)).rejects.toThrow('not a Minutelle backup');
+  });
+
+  it('rejects a deflated entry whose CRC in the header is wrong', async () => {
+    const bytes = (await makeArchive(sampleData(), files())).slice();
+    // backup.json is the last local entry; corrupt its CRC field (offset 14 of its header).
+    let at = -1;
+    for (let i = 0; i + 4 < bytes.length; i += 1) {
+      if (
+        bytes[i] === 0x50 &&
+        bytes[i + 1] === 0x4b &&
+        bytes[i + 2] === 3 &&
+        bytes[i + 3] === 4 &&
+        new TextDecoder().decode(bytes.subarray(i + 30, i + 41)) === 'backup.json'
+      ) {
+        at = i;
+      }
+    }
+    expect(at).toBeGreaterThan(0);
+    bytes[at + 14] ^= 0xff;
+    await expect(readArchive(bytes)).rejects.toThrow('not a Minutelle backup');
+  });
+
+  it('accepts old zipSync backups, including empty files and folders, read in tiny chunks', async () => {
+    const bytes = zipSync({
+      'backup.json': strToU8(JSON.stringify(sampleData())),
+      'attachments/a.jpg': [new Uint8Array([1, 2, 3]), { level: 0 }],
+      'attachments/b.png': new Uint8Array([4, 5]),
+      'attachments/': new Uint8Array(0),
+    });
+    for (const chunk of [1, 7, 1000]) {
+      const parsed = await readArchive(bytes, chunk);
+      expect([...parsed.files.get('attachments/a.jpg')!]).toEqual([1, 2, 3]);
+    }
+  });
+
   it('reads entries in any order, with backup.json last', async () => {
     const parsed = await readArchive(await makeArchive(sampleData(), files()));
     expect(parsed.paths).toEqual(['attachments/a.jpg', 'attachments/b.png']);

@@ -192,9 +192,12 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-/** CRC-32 of the bytes, as zip stores it. */
-export function crc32(data: Uint8Array): number {
-  let c = 0xffffffff;
+/**
+ * CRC-32 of the bytes, as zip stores it. Pass the previous result as `previous` to continue over
+ * the next chunk of the same data.
+ */
+export function crc32(data: Uint8Array, previous = 0): number {
+  let c = (previous ^ 0xffffffff) >>> 0;
   for (let i = 0; i < data.length; i += 1) c = CRC_TABLE[(c ^ data[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
@@ -617,6 +620,51 @@ const READ_CHUNK = 1024 * 1024;
  */
 const PUSH_SLICE = 64 * 1024;
 
+/**
+ * Follows the local file headers in the raw byte stream and records each entry's CRC-32 (fflate
+ * does not expose it). Entries must carry real sizes in their headers, which `readArchiveStream`
+ * already requires, so each entry's length is known and the next header can be found exactly.
+ * Stops at the first thing that is not a local header (the central directory). An entry whose
+ * sizes are missing or zip64 gets `undefined`, which the reader refuses.
+ */
+class CrcScanner {
+  readonly crcs: (number | undefined)[] = [];
+  private head = new Uint8Array(30);
+  private have = 0;
+  private skip = 0;
+  private done = false;
+
+  feed(chunk: Uint8Array) {
+    let i = 0;
+    while (i < chunk.length && !this.done) {
+      if (this.skip > 0) {
+        const n = Math.min(this.skip, chunk.length - i);
+        this.skip -= n;
+        i += n;
+        continue;
+      }
+      const n = Math.min(30 - this.have, chunk.length - i);
+      this.head.set(chunk.subarray(i, i + n), this.have);
+      this.have += n;
+      i += n;
+      if (this.have < 30) break;
+      this.have = 0;
+      const v = new DataView(this.head.buffer);
+      if (v.getUint32(0, true) !== 0x04034b50) {
+        this.done = true;
+        break;
+      }
+      const flags = v.getUint16(6, true);
+      const packed = v.getUint32(18, true);
+      const unusable =
+        (flags & 8) !== 0 || packed === 0xffffffff || v.getUint32(22, true) === 0xffffffff;
+      this.crcs.push(unusable ? undefined : v.getUint32(14, true));
+      this.skip = v.getUint16(26, true) + v.getUint16(28, true) + (unusable ? 0 : packed);
+      if (unusable) this.done = true;
+    }
+  }
+}
+
 const notABackup = () => new BackupError('This file is not a Minutelle backup.');
 
 /**
@@ -639,11 +687,15 @@ export async function readArchiveStream(
   const staged = new Set<string>();
   let open: StagedWriter | null = null;
 
+  const scanner = new CrcScanner();
+  let entryIndex = 0;
   const unzip = new Unzip();
   unzip.register(UnzipInflate);
   unzip.onfile = (file) => {
     if (failure) return;
     const name = file.name;
+    const expectedCrc = scanner.crcs[entryIndex];
+    entryIndex += 1;
     try {
       if (name.endsWith('/')) {
         // Folders hold nothing (a deflated empty folder takes 2 bytes). One without declared sizes,
@@ -670,8 +722,10 @@ export async function readArchiveStream(
       if (declared > max) throw new BackupError('This backup holds a file that is too large.');
       if (total + declared > LIMITS.totalBytes) throw new BackupError('This backup is too large.');
 
+      if (expectedCrc === undefined) throw notABackup();
       const parts: Uint8Array[] = [];
       let received = 0;
+      let crc = 0;
       const writer = isJson ? null : staging.open(name);
       open = writer;
       file.ondata = (err, chunk, final) => {
@@ -681,12 +735,13 @@ export async function readArchiveStream(
           // Declared sizes can be wrong; check what is really produced.
           received += chunk.length;
           total += chunk.length;
+          crc = crc32(chunk, crc);
           if (received > max) throw new BackupError('This backup holds a file that is too large.');
           if (total > LIMITS.totalBytes) throw new BackupError('This backup is too large.');
           if (writer) writer.write(chunk);
           else parts.push(chunk.slice());
           if (!final) return;
-          if (received !== declared) throw notABackup();
+          if (received !== declared || crc !== expectedCrc) throw notABackup();
           if (writer) {
             writer.close();
             open = null;
@@ -714,6 +769,7 @@ export async function readArchiveStream(
 
   const push = (chunk: Uint8Array, final: boolean) => {
     try {
+      scanner.feed(chunk); // before fflate sees it, so an entry's CRC is known when it starts
       unzip.push(chunk, final);
     } catch (e) {
       throw failure ?? (e instanceof BackupError ? e : notABackup());
