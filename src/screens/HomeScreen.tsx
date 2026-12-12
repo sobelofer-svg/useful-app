@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, PixelRatio, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ReminderNudge } from '@/components/ReminderNudge';
 import { WebComingSoon } from '@/components/WebComingSoon';
@@ -67,6 +67,9 @@ export function HomeScreen({ onLog, onOpenService, onAddService, onSetUpReminder
   }, [load]);
 
   if (!child) return <View style={[styles.flex, { backgroundColor: c.background }]} />;
+
+  // At the largest text sizes, stack the footer text above a full-width Log button.
+  const stackFoot = PixelRatio.getFontScale() > 1.5;
 
   return (
     <ScrollView
@@ -183,8 +186,10 @@ export function HomeScreen({ onLog, onOpenService, onAddService, onSetUpReminder
                 IEP starts {formatYmd(child.iepStartDate)}
               </Text>
             )}
-            <View style={styles.footRow}>
-              <Text style={[styles.foot, styles.flex, { color: c.textSecondary }]}>
+            <View style={[styles.footRow, stackFoot && styles.footRowStacked]}>
+              <Text
+                style={[styles.foot, stackFoot ? null : styles.flex, { color: c.textSecondary }]}
+              >
                 {lastLoggedDate ? `Last logged ${formatYmd(lastLoggedDate)}` : 'Nothing logged yet'}
               </Text>
               <Button
@@ -193,6 +198,7 @@ export function HomeScreen({ onLog, onOpenService, onAddService, onSetUpReminder
                 accessibilityLabel={`Log a session for ${service.name}`}
                 variant="primary"
                 compact
+                style={stackFoot ? styles.full : undefined}
                 onPress={() => onLog(service.id)}
                 testID={`log-${service.id}`}
               />
@@ -251,11 +257,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { ...typography.title2, fontWeight: '700' },
-  heroText: { flex: 1, gap: spacing.xs },
+  // Keep text clear of the decorative rings in the right part of the card.
+  heroText: { flex: 1, gap: spacing.xs, paddingRight: '25%' },
   name: { ...typography.title1 },
   dates: { ...typography.subhead },
   card: { borderRadius: radii.lg, padding: spacing.lg, gap: spacing.lg },
   footRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  footRowStacked: { flexDirection: 'column', alignItems: 'stretch' },
   cardHead: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
   openRow: { flex: 1, flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
   tile: {

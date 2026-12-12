@@ -1,10 +1,41 @@
 import { HeaderHeightContext } from 'expo-router/react-navigation';
-import { useContext, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
+
+/** True while the software keyboard is on screen. */
+export function useKeyboardVisible(): boolean {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () =>
+      setVisible(true),
+    );
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () =>
+      setVisible(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return visible;
+}
+
+/** Secondary footer action (e.g. Delete) that steps aside while the keyboard is open, to keep scroll room. */
+export function HideWhenKeyboardOpen({ children }: { children: ReactNode }) {
+  return useKeyboardVisible() ? null : <>{children}</>;
+}
 
 /** Scrollable form screen with an optional pinned footer (primary action) above the safe area. */
 export function FormScreen({

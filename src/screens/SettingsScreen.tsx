@@ -88,24 +88,37 @@ function LinkRow({
   label,
   detail,
   onPress,
+  unavailable,
   testID,
 }: {
   label: string;
   detail?: string;
   onPress?: () => void;
+  /** Action exists but is temporarily off (busy or not available): still a button, dimmed. */
+  unavailable?: boolean;
   testID?: string;
 }) {
   const { c } = useTheme();
+  const isButton = !!onPress;
   return (
     <Pressable
       testID={testID}
-      accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityRole={isButton ? 'button' : 'text'}
       accessibilityLabel={detail ? `${label}, ${detail}` : label}
-      disabled={!onPress}
+      accessibilityState={isButton ? { disabled: !!unavailable } : undefined}
+      disabled={!isButton || unavailable}
       onPress={onPress}
       style={styles.row}
     >
-      <Text style={[styles.rowLabel, styles.linkLabel, { color: c.text }]}>{label}</Text>
+      <Text
+        style={[
+          styles.rowLabel,
+          styles.linkLabel,
+          { color: unavailable ? c.disabledText : c.text },
+        ]}
+      >
+        {label}
+      </Text>
       {detail ? <Text style={[styles.rowDetail, { color: c.textSecondary }]}>{detail}</Text> : null}
       {onPress ? <Ionicons name="chevron-forward" size={18} color={c.textSecondary} /> : null}
     </Pressable>
@@ -465,9 +478,8 @@ export function SettingsScreen({
         <LinkRow
           testID="restore-purchases"
           label="Restore purchases"
-          onPress={
-            ent.mode === 'live' && !restoreGuard.saving ? () => void startRestore() : undefined
-          }
+          onPress={() => void startRestore()}
+          unavailable={ent.mode !== 'live' || restoreGuard.saving}
         />
         {ent.mode !== 'live' ? (
           <View style={styles.fields}>
@@ -494,12 +506,14 @@ export function SettingsScreen({
           testID="export-backup"
           label="Export backup file"
           detail={!planKnown(ent) ? 'Checking plan...' : ent.isPro ? undefined : 'Paid plan'}
-          onPress={exportGuard.saving || !planKnown(ent) ? undefined : () => void startExport()}
+          onPress={() => void startExport()}
+          unavailable={exportGuard.saving || !planKnown(ent)}
         />
         <LinkRow
           testID="import-backup"
           label="Import backup file"
-          onPress={importGuard.saving ? undefined : () => void startImport()}
+          onPress={() => void startImport()}
+          unavailable={importGuard.saving}
         />
         <View style={styles.fields}>
           <Text style={[styles.hint, { color: c.textSecondary }]}>

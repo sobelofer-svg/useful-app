@@ -15,6 +15,7 @@ jest.mock('@/components/ui/Screen', () => {
         {footer}
       </View>
     ),
+    HideWhenKeyboardOpen: ({ children }: { children: never }) => children,
   };
 });
 

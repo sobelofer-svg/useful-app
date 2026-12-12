@@ -23,7 +23,7 @@ export function ChoiceChips<T extends string>({
   return (
     <View style={styles.wrap}>
       {label ? <Text style={[styles.label, { color: c.text }]}>{label}</Text> : null}
-      <View style={styles.row} accessibilityRole="radiogroup">
+      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={label}>
         {options.map((o) => {
           const selected = o.value === value;
           return (
@@ -45,7 +45,7 @@ export function ChoiceChips<T extends string>({
               ]}
             >
               <Text
-                maxFontSizeMultiplier={1.3}
+                maxFontSizeMultiplier={1.6}
                 style={[styles.text, { color: selected ? c.primary : c.text }]}
               >
                 {selected ? '✓ ' : ''}

@@ -36,3 +36,12 @@ it('opens the Terms of Use and Privacy Policy links', async () => {
   await fireEvent.press(screen.getByRole('link', { name: 'Privacy Policy' }));
   expect(openUrl).toHaveBeenLastCalledWith(PRIVACY_POLICY_URL);
 });
+
+it('reads the agreement as one sentence with the two links on their own rows', async () => {
+  await renderWithRepos(<WelcomeScreen onContinue={jest.fn()} />, makeRepos());
+  expect(
+    screen.getByText('By continuing, you agree to the Terms of Use and the Privacy Policy.'),
+  ).toBeTruthy();
+  expect(screen.getByTestId('terms-link')).toHaveStyle({ minHeight: 44 });
+  expect(screen.getByTestId('privacy-link')).toHaveStyle({ minHeight: 44 });
+});

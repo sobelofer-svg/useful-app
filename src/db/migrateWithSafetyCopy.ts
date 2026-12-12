@@ -6,7 +6,6 @@ import { closeDb, db, getRawDb, reopenDb } from './client';
 import { BACKUP_SUFFIX, RESTORING_SUFFIX } from './safetyFiles';
 import { safeMigrate, type SafeMigrateDeps } from './safeMigrate';
 
-
 const toUri = (p: string) => (p.startsWith('file://') ? p : `file://${p}`);
 
 const remove = (f: File) => {

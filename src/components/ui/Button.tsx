@@ -89,12 +89,18 @@ export function Button({
     >
       {({ pressed }) => {
         const fg = pressed && !off ? pressedFg : base.fg;
-        return loading ? (
-          <ActivityIndicator color={base.fg} />
-        ) : (
-          <View style={styles.content}>
-            {icon ? <Ionicons name={icon} size={compact ? 18 : 20} color={fg} /> : null}
-            <Text style={[styles.label, { color: fg }]}>{label}</Text>
+        // While loading, the label stays laid out (invisible) so the button keeps its width.
+        return (
+          <View>
+            <View style={[styles.content, loading && styles.hidden]}>
+              {icon ? <Ionicons name={icon} size={compact ? 18 : 20} color={fg} /> : null}
+              <Text style={[styles.label, { color: fg }]}>{label}</Text>
+            </View>
+            {loading ? (
+              <View style={styles.spinner}>
+                <ActivityIndicator accessibilityLabel="Loading" color={base.fg} />
+              </View>
+            ) : null}
           </View>
         );
       }}
@@ -120,5 +126,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.xs,
   },
+  hidden: { opacity: 0 },
+  spinner: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   label: { ...typography.button },
 });

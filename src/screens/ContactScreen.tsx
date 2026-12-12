@@ -5,7 +5,7 @@ import { AttachmentField } from '@/components/ui/AttachmentField';
 import { Button } from '@/components/ui/Button';
 import { ChoiceChips } from '@/components/ui/ChoiceChips';
 import { DateField } from '@/components/ui/DateField';
-import { FormScreen } from '@/components/ui/Screen';
+import { FormScreen, HideWhenKeyboardOpen } from '@/components/ui/Screen';
 import { SheetHeader } from '@/components/ui/SheetHeader';
 import { FieldError, TextField } from '@/components/ui/TextField';
 import { useRepos } from '@/db/RepoContext';
@@ -127,7 +127,14 @@ export function ContactScreen({ contactId, onClose }: Props) {
         <>
           <Button label="Save" onPress={() => void save()} disabled={guard.saving} testID="save" />
           {existing ? (
-            <Button label="Delete contact" variant="destructive" onPress={remove} testID="delete" />
+            <HideWhenKeyboardOpen>
+              <Button
+                label="Delete contact"
+                variant="destructive"
+                onPress={remove}
+                testID="delete"
+              />
+            </HideWhenKeyboardOpen>
           ) : null}
         </>
       }

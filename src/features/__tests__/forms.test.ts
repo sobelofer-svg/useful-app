@@ -1,4 +1,5 @@
 import type { Service } from '@/db/schema';
+import { LIMITS } from '@/features/backup';
 
 import { buildServiceCards } from '../homeData';
 import { validateChildForm } from '../childForm';
@@ -50,6 +51,29 @@ describe('service form', () => {
     expect(parseMinutes('1.5', 1)).toBeNull();
     expect(parseMinutes('', 0)).toBeNull();
   });
+  it('rejects minutes above the backup limit with a neutral message', () => {
+    expect(parseMinutes(String(LIMITS.minutes), 1)).toBe(LIMITS.minutes);
+    expect(parseMinutes(String(LIMITS.minutes + 1), 1)).toBeNull();
+    const over = String(LIMITS.minutes + 1);
+    expect(
+      validateServiceForm({
+        name: 'OT',
+        minutes: over,
+        frequency: 'week',
+        provider: '',
+        setting: '',
+      }).minutesRequired,
+    ).toBe('Enter 100,000 minutes or fewer');
+    expect(
+      validateServiceForm({
+        name: 'OT',
+        minutes: String(LIMITS.minutes),
+        frequency: 'week',
+        provider: '',
+        setting: '',
+      }),
+    ).toEqual({});
+  });
   it('validates and maps to repo input', () => {
     expect(
       validateServiceForm({ name: '', minutes: 'x', frequency: 'week', provider: '', setting: '' }),
@@ -100,6 +124,13 @@ describe('session form', () => {
     const base = { ...newSessionForm(service, '2026-12-09'), minutes: '0' };
     expect(validateSessionForm(base).minutes).toBeTruthy();
     expect(validateSessionForm({ ...base, status: 'missed' })).toEqual({});
+  });
+  it('rejects session minutes above the backup limit', () => {
+    const base = newSessionForm(service, '2026-12-09');
+    expect(validateSessionForm({ ...base, minutes: String(LIMITS.minutes + 1) }).minutes).toBe(
+      'Enter 100,000 minutes or fewer',
+    );
+    expect(validateSessionForm({ ...base, minutes: String(LIMITS.minutes) })).toEqual({});
   });
 });
 
