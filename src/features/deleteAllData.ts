@@ -5,7 +5,7 @@ import { BACKUP_SUFFIX, RESTORING_SUFFIX } from '@/db/safetyFiles';
 import { SETTING_KEYS, type Repositories } from '@/db/repositories';
 
 import { deleteChildWithFiles } from './deleteCascade';
-import { clearOldBackups } from './backupFiles';
+import { clearOldBackups, removePreImportCopy } from './backupFiles';
 import { clearOldReports } from './exportReport';
 import { cancelAllNotifications } from './reminders';
 import { setScreenPrivacy } from './screenPrivacy';
@@ -62,6 +62,7 @@ const defaultDeps: DeleteAllDeps = {
   clearReports: async () => {
     clearOldReports();
     clearOldBackups();
+    removePreImportCopy();
     clearTempFiles();
     try {
       // Loaded on demand: importing the client opens the database.

@@ -1,5 +1,6 @@
 import { NOT_LEGAL_ADVICE_BODY } from '@/components/NotLegalAdvice';
 import { formatMinutes, formatYmd } from '@/lib/dates';
+import { roundMinutes } from '@/lib/minutes';
 
 import { invalidNote, type ReportData } from './reportData';
 import {
@@ -158,7 +159,8 @@ h2 { font-size: 11.5pt; margin: 0; }
 
 /** Ring fill: logged as delivered (strong) then partial (light), out of minutes promised. */
 function ringStyle(r: ReportData['rows'][number], strong: string, soft: string): string {
-  const total = r.promisedMinutes > 0 ? r.promisedMinutes : 0;
+  // Out of the whole minutes shown next to the ring (same single rounding as ProgressRow).
+  const total = Math.max(0, roundMinutes(r.promisedMinutes));
   const pct = (v: number) => (total > 0 ? Math.max(0, Math.min(100, (v / total) * 100)) : 0);
   const a = pct(r.deliveredMinutes);
   const b = Math.min(100, a + pct(r.partialMinutes));

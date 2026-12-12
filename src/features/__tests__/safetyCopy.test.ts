@@ -1,0 +1,163 @@
+import { Directory, File, Paths } from 'expo-file-system';
+
+import { makeRepos } from '@/test/makeRepos';
+
+import { LIMITS, readArchive } from '../backup';
+import {
+  PRE_IMPORT_COPY_NAME,
+  createPreImportCopy,
+  importWithSafetyCopy,
+  removePreImportCopy,
+  type AttachmentStore,
+} from '../backupFiles';
+import { deleteAllData } from '../deleteAllData';
+
+jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }));
+jest.mock('expo-notifications', () => ({ cancelAllScheduledNotificationsAsync: jest.fn() }));
+jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
+jest.mock('expo-print', () => ({}));
+
+const copyFile = () => new File(Paths.document, PRE_IMPORT_COPY_NAME);
+
+function seed() {
+  const repos = makeRepos();
+  const child = repos.child.create({
+    name: 'Sam',
+    iepStartDate: '2026-09-01',
+    iepEndDate: '2027-08-31',
+  });
+  const svc = repos.service.create({
+    childId: child.id,
+    name: 'Speech',
+    minutesRequired: 30,
+    frequency: 'week',
+    startDate: '2026-09-01',
+  });
+  repos.session.create({ serviceId: svc.id, date: '2026-09-02', status: 'delivered', minutes: 30 });
+  return repos;
+}
+
+function incoming() {
+  const source = seed();
+  source.child.update(source.child.list()[0].id, { name: 'Kai' });
+  const { archive } = capture(source);
+  return readArchive(archive);
+}
+
+function capture(repos: ReturnType<typeof makeRepos>) {
+  createPreImportCopy(repos, { appVersion: '1.0.0' });
+  const archive = copyFile().bytesSync();
+  removePreImportCopy();
+  return { archive };
+}
+
+afterEach(() => {
+  removePreImportCopy();
+  for (const d of ['attachments', 'attachments-import', 'attachments-old']) {
+    const dir = new Directory(Paths.document, d);
+    if (dir.exists) dir.delete();
+  }
+});
+
+const never = () => Promise.reject(new Error('should not ask'));
+
+describe('safety copy before import', () => {
+  it('writes a readable archive of the current data', () => {
+    expect(createPreImportCopy(seed(), { appVersion: '1.0.0' })).toBe('created');
+    const parsed = readArchive(copyFile().bytesSync());
+    expect(parsed.data.children.map((c) => c.name)).toEqual(['Sam']);
+    expect(parsed.data.sessions).toHaveLength(1);
+  });
+
+  it('reports no_data for an empty phone and writes nothing', () => {
+    expect(createPreImportCopy(makeRepos(), { appVersion: '1.0.0' })).toBe('no_data');
+    expect(copyFile().exists).toBe(false);
+  });
+
+  it('creates the copy before the data is replaced, and removes it after success', async () => {
+    const repos = seed();
+    const parsed = incoming();
+    let existedAtSwap = false;
+    let archivedName = '';
+    const store: AttachmentStore = {
+      stage: () => {},
+      swap: () => {
+        existedAtSwap = copyFile().exists;
+        archivedName = readArchive(copyFile().bytesSync()).data.children[0].name;
+      },
+      rollback: () => {},
+      commit: () => {},
+    };
+    const summary = await importWithSafetyCopy(repos, parsed, {
+      appVersion: '1.0.0',
+      continueWithoutCopy: never,
+      store,
+    });
+    expect(summary?.children).toBe(1);
+    expect(existedAtSwap).toBe(true);
+    expect(archivedName).toBe('Sam'); // the old data, not the incoming data
+    expect(repos.child.list().map((c) => c.name)).toEqual(['Kai']);
+    expect(copyFile().exists).toBe(false);
+  });
+
+  it('keeps the copy and the existing data when the import fails', async () => {
+    const repos = seed();
+    const store: AttachmentStore = {
+      stage: () => {},
+      swap: () => {
+        throw new Error('disk');
+      },
+      rollback: jest.fn(),
+      commit: jest.fn(),
+    };
+    await expect(
+      importWithSafetyCopy(repos, incoming(), {
+        appVersion: '1.0.0',
+        continueWithoutCopy: never,
+        store,
+      }),
+    ).rejects.toThrow('disk');
+    expect(copyFile().exists).toBe(true);
+    expect(readArchive(copyFile().bytesSync()).data.children[0].name).toBe('Sam');
+    expect(repos.child.list().map((c) => c.name)).toEqual(['Sam']);
+  });
+
+  it('asks when the data is too large to copy; declining changes nothing', async () => {
+    const repos = seed();
+    const rows = Array.from({ length: LIMITS.children + 1 }, () => ({ name: 'x' }));
+    jest.spyOn(repos.child, 'list').mockReturnValue(rows as never);
+    const ask = jest.fn().mockResolvedValue(false);
+    const result = await importWithSafetyCopy(repos, incoming(), {
+      appVersion: '1.0.0',
+      continueWithoutCopy: ask,
+    });
+    expect(ask).toHaveBeenCalledWith('too_large');
+    expect(result).toBeNull();
+    expect(copyFile().exists).toBe(false);
+    jest.restoreAllMocks();
+    expect(repos.child.list().map((c) => c.name)).toEqual(['Sam']);
+  });
+
+  it('continues without a copy when the user agrees', async () => {
+    const repos = seed();
+    const real = repos.child.list();
+    jest
+      .spyOn(repos.child, 'list')
+      .mockReturnValueOnce(Array.from({ length: LIMITS.children + 1 }, () => real[0]));
+    const result = await importWithSafetyCopy(repos, incoming(), {
+      appVersion: '1.0.0',
+      continueWithoutCopy: jest.fn().mockResolvedValue(true),
+    });
+    expect(result?.children).toBe(1);
+    expect(copyFile().exists).toBe(false);
+    expect(repos.child.list().map((c) => c.name)).toEqual(['Kai']);
+  });
+
+  it('is removed by Delete all data', async () => {
+    const repos = seed();
+    createPreImportCopy(repos, { appVersion: '1.0.0' });
+    expect(copyFile().exists).toBe(true);
+    await deleteAllData(repos);
+    expect(copyFile().exists).toBe(false);
+  });
+});

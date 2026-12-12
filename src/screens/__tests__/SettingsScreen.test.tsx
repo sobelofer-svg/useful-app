@@ -29,9 +29,10 @@ jest.mock('expo-local-authentication', () => ({
 jest.mock('@/lib/attachments', () => ({ deleteAllAttachments: jest.fn() }));
 jest.mock('@/features/backupFiles', () => ({
   clearOldBackups: jest.fn(),
+  removePreImportCopy: jest.fn(),
   exportBackup: jest.fn(),
   pickBackup: jest.fn(),
-  applyBackup: jest.fn(),
+  importWithSafetyCopy: jest.fn(),
 }));
 jest.mock('@/features/exportReport', () => ({ clearOldReports: jest.fn() }));
 
@@ -266,7 +267,7 @@ describe('backup', () => {
   it('import is never gated; shows a summary and replaces only after confirmation', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     B.pickBackup.mockResolvedValue({ status: 'ok', parsed: parsed as never });
-    B.applyBackup.mockReturnValue({
+    B.importWithSafetyCopy.mockResolvedValue({
       children: 1,
       services: 4,
       sessions: 0,
@@ -281,10 +282,15 @@ describe('backup', () => {
     expect(alert.mock.calls[0][1]).toContain(
       '1 child, 4 services, 0 sessions, 0 contacts, 0 photos',
     );
-    expect(B.applyBackup).not.toHaveBeenCalled();
+    expect(B.importWithSafetyCopy).not.toHaveBeenCalled();
     await pressButton(alert, 'Replace all data with this backup?', 'Replace all data');
     expect(alert.mock.calls[0][1]).toContain('App lock is not restored');
-    await waitFor(() => expect(B.applyBackup).toHaveBeenCalledWith(repos, parsed));
+    expect(alert.mock.calls[0][1]).toContain(
+      'A copy of your current data is kept on this phone until the import finishes',
+    );
+    await waitFor(() =>
+      expect(B.importWithSafetyCopy).toHaveBeenCalledWith(repos, parsed, expect.anything()),
+    );
     await waitFor(() =>
       expect(alert.mock.calls.some((c) => c[0] === 'Backup imported')).toBe(true),
     );
@@ -294,7 +300,7 @@ describe('backup', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     B.pickBackup.mockResolvedValue({ status: 'ok', parsed: parsed as never });
     const { repos, ui } = setup();
-    B.applyBackup.mockImplementation(() => {
+    B.importWithSafetyCopy.mockImplementation(async () => {
       repos.setting.set('reminderEnabled', 'true');
       repos.setting.set('reminderDay', '2');
       return { children: 1, services: 1, sessions: 0, contacts: 0, photos: 0 };
@@ -317,7 +323,7 @@ describe('backup', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     B.pickBackup.mockResolvedValue({ status: 'ok', parsed: parsed as never });
     const { repos, ui } = setup();
-    B.applyBackup.mockImplementation(() => {
+    B.importWithSafetyCopy.mockImplementation(async () => {
       repos.setting.set('reminderEnabled', 'true');
       return { children: 1, services: 1, sessions: 0, contacts: 0, photos: 0 };
     });
@@ -358,7 +364,7 @@ describe('backup', () => {
     await fireEvent.press(screen.getByTestId('import-backup'));
     await waitFor(() => expect(alert).toHaveBeenCalled());
     await pressButton(alert, 'Replace all data with this backup?', 'Cancel');
-    expect(B.applyBackup).not.toHaveBeenCalled();
+    expect(B.importWithSafetyCopy).not.toHaveBeenCalled();
   });
 
   it('does nothing when the picker is cancelled', async () => {
@@ -387,7 +393,7 @@ describe('backup', () => {
   it('reports a failed replace without claiming success', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     B.pickBackup.mockResolvedValue({ status: 'ok', parsed: parsed as never });
-    B.applyBackup.mockImplementation(() => {
+    B.importWithSafetyCopy.mockImplementation(async () => {
       throw new Error('db');
     });
     const { repos, ui } = setup();

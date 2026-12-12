@@ -23,7 +23,7 @@ import { TimeField } from '@/components/ui/TimeField';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '@/config';
 import { useRepos } from '@/db/RepoContext';
 import { BackupError, formatSummary, summarizeBackup } from '@/features/backup';
-import { applyBackup, exportBackup, pickBackup } from '@/features/backupFiles';
+import { exportBackup, importWithSafetyCopy, pickBackup } from '@/features/backupFiles';
 import { useEntitlements } from '@/features/entitlementsContext';
 import { canExportBackup, planKnown, type PaywallReason } from '@/features/entitlements';
 import { manageUrl, statusText } from '@/features/subscriptionText';
@@ -145,6 +145,22 @@ function SwitchRow({
     </View>
   );
 }
+
+/** Asks whether to import when the copy of current data could not be saved. */
+const confirmWithoutCopy = (reason: 'too_large' | 'failed') =>
+  new Promise<boolean>((resolve) =>
+    Alert.alert(
+      'Continue without a copy?',
+      reason === 'too_large'
+        ? 'Your current data is too large to copy before the import. You can continue without a copy, or cancel and nothing changes.'
+        : 'A copy of your current data could not be saved on this phone. You can continue without a copy, or cancel and nothing changes.',
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Continue without copy', style: 'destructive', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ),
+  );
 
 /** Shows a two-button confirmation and resolves true only if the destructive button is pressed. */
 const confirmReplace = (title: string, message: string) =>
@@ -306,10 +322,14 @@ export function SettingsScreen({
       const summary = formatSummary(summarizeBackup(picked.parsed.data));
       const ok = await confirmReplace(
         'Replace all data with this backup?',
-        `This backup has ${summary}.\n\nImporting replaces everything currently stored in this app on this phone. Reminder settings are restored. App lock is not restored, so it stays as set on this phone. This cannot be undone.`,
+        `This backup has ${summary}.\n\nImporting replaces everything currently stored in this app on this phone. Reminder settings are restored. App lock is not restored, so it stays as set on this phone.\n\nA copy of your current data is kept on this phone until the import finishes. After that, this cannot be undone.`,
       );
       if (!ok) return;
-      const done = applyBackup(repos, picked.parsed);
+      const done = await importWithSafetyCopy(repos, picked.parsed, {
+        appVersion: APP_VERSION,
+        continueWithoutCopy: confirmWithoutCopy,
+      });
+      if (!done) return;
       // Reminder preferences came back with the data: show them and put the notification in step.
       const restored = readReminderSettings(repos);
       controller.reset(restored);
