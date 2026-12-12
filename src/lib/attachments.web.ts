@@ -1,13 +1,15 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 
+import { ValidationError } from '@/db/validate';
+
 import {
   ATTACHMENT_DIR,
   ATTACHMENT_JPEG_QUALITY,
   MAX_ATTACHMENT_SIDE,
   attachmentFromPath,
-  extensionOf,
   isSafeAttachmentPath,
+  keptPhotoExtension,
   newAttachmentName,
   type AttachmentState,
 } from './attachmentPaths';
@@ -39,21 +41,45 @@ export async function pickImage(_source: PickSource): Promise<PickResult> {
 }
 
 /**
+ * A chosen file above this is refused rather than decoded or stored (memory and storage safety).
+ * The browser's file chooser does not enforce the image filter, so any file can arrive here.
+ */
+export const MAX_PICKED_BYTES = 30 * 1024 * 1024;
+
+const NOT_A_PHOTO = 'This file could not be used as a photo. Choose a JPEG or PNG photo.';
+
+/**
  * Stores a picked photo in browser storage, downscaled and saved as JPEG. If the browser cannot
- * decode it, the original bytes are kept so the user never loses a photo.
+ * decode a photo format (for example HEIC outside Safari), the original bytes are kept under the
+ * matching extension. Other files and very large files are refused with a ValidationError
+ * (shown as a form message); the original stays on the computer, so nothing is lost.
  */
 export async function saveAttachment(sourceUri: string): Promise<string> {
   const original = await (await fetch(sourceUri)).blob();
-  let stored: Blob = original;
-  let ext = extensionOf(sourceUri);
+  if (original.size === 0 || original.size > MAX_PICKED_BYTES) {
+    throw new ValidationError('photo', NOT_A_PHOTO);
+  }
+  let stored: Blob;
+  let ext: string;
   try {
     stored = await blobToJpeg(original, MAX_ATTACHMENT_SIDE, ATTACHMENT_JPEG_QUALITY);
     ext = 'jpg';
   } catch {
-    if (!/^[a-z0-9]{1,5}$/.test(ext) || ext === 'jpeg') ext = 'jpg';
+    const kept = keptPhotoExtension(original.type);
+    if (!kept) throw new ValidationError('photo', NOT_A_PHOTO);
+    stored = original;
+    ext = kept;
   }
   const name = newAttachmentName(ext, Date.now(), Math.random());
-  await writeStoredFile(name, stored);
+  try {
+    await writeStoredFile(name, stored);
+  } catch {
+    await removeStoredFile(`${ATTACHMENT_DIR}/${name}`);
+    throw new ValidationError(
+      'photo',
+      'Could not save the photo in this browser. The browser storage may be full.',
+    );
+  }
   return `${ATTACHMENT_DIR}/${name}`;
 }
 
@@ -89,9 +115,12 @@ export function deleteAttachment(relativePath: string | null | undefined): void 
   void removeStoredFile(relativePath).catch(() => {});
 }
 
-/** Wipes every stored attachment (used when all app data is deleted). Never throws. */
-export function deleteAllAttachments(): void {
-  void removeAllStoredFiles().catch(() => {});
+/**
+ * Wipes every stored attachment (used when all app data is deleted). Never rejects. Returns the
+ * promise so Delete all data can wait for it: a photo saved right after must not be removed.
+ */
+export function deleteAllAttachments(): Promise<void> {
+  return removeAllStoredFiles().catch(() => {});
 }
 
 /** The uri to preview in a thumbnail (only a newly picked file; stored ones use the hook). */

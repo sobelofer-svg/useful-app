@@ -12,7 +12,8 @@ export { clearDbSafetyFiles, clearTempFiles };
 
 export type DeleteAllDeps = {
   cancelNotifications: () => Promise<void>;
-  deleteAttachments: () => void;
+  /** Web storage is async; the wipe waits for it so new files saved right after are not removed. */
+  deleteAttachments: () => void | Promise<void>;
   clearReports: () => void | Promise<void>;
 };
 
@@ -60,6 +61,6 @@ export async function deleteAllData(
   } catch {
     // The rows are already deleted; compaction only removes leftovers from the file.
   }
-  deps.deleteAttachments();
+  await deps.deleteAttachments();
   await deps.clearReports();
 }

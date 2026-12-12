@@ -9,8 +9,12 @@ export const prepSheetFileName = (generatedOn: string) => `IEP-meeting-prep-${ge
 
 const FRAME_ATTR = 'data-print-frame';
 
+/** Clean-up of the print still waiting for `afterprint` (restores the page title, stops its timer). */
+let finishPending: (() => void) | null = null;
+
 /** Removes a print frame left by an earlier export; it holds the child's report. */
 export function clearOldReports() {
+  finishPending?.();
   try {
     document.querySelectorAll(`iframe[${FRAME_ATTR}]`).forEach((f) => f.remove());
   } catch {
@@ -63,7 +67,12 @@ async function printHtml(html: string, title: string): Promise<void> {
   });
   frame.srcdoc = buildPrintDocument(html, title);
   document.body.appendChild(frame);
-  await loaded;
+  try {
+    await loaded;
+  } catch (e) {
+    frame.remove();
+    throw e;
+  }
 
   const win = frame.contentWindow;
   if (!win) {
@@ -74,15 +83,19 @@ async function printHtml(html: string, title: string): Promise<void> {
   const pageTitle = document.title;
   document.title = title;
   let finished = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const finish = () => {
     if (finished) return;
     finished = true;
+    clearTimeout(timer);
+    if (finishPending === finish) finishPending = null;
     document.title = pageTitle;
     frame.remove(); // the report holds child data; do not keep it in the page
   };
+  finishPending = finish;
   win.addEventListener('afterprint', finish);
   // Safari returns from print() at once; keep the frame until it reports afterprint, with a cap.
-  setTimeout(finish, 10 * 60 * 1000);
+  timer = setTimeout(finish, 10 * 60 * 1000);
   try {
     win.focus();
     win.print();
