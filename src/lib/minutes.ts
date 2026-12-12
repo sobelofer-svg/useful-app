@@ -5,7 +5,7 @@
  *   DST never shifts a day.
  * - Ranges are inclusive on both ends.
  * - This module reports facts only: minutes promised, minutes logged, counts of sessions
- *   not logged as delivered. It deliberately never computes a difference or "owed" time.
+ *   not logged as delivered. It deliberately never computes a difference.
  */
 
 export type Frequency = 'week' | 'month' | 'iep_period';

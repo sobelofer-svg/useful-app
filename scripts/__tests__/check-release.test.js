@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { findPlaceholders } = require('../check-release');
+const { findPlaceholders, findForbiddenWords, checkConfig } = require('../check-release');
 
 function tmpProject(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'release-check-'));
@@ -40,4 +40,33 @@ it('finds the placeholder bundle id', () => {
   expect(findPlaceholders(root, ['app.json'])).toEqual([
     { file: 'app.json', line: 1, url: 'com.placeholder.ieptracker' },
   ]);
+});
+
+it('flags owed, compensatory and make-up wording in source but not tests', () => {
+  const root = tmpProject({
+    'src/a.ts':
+      "const a = 'Minutes OWED';\nconst b = 'compensatory services';\nconst c = 'make-up';\nconst d = 'make up';\n",
+    'src/ok.ts': "const x = 'Makeup, unowed, composite, powered';\n",
+    'src/__tests__/a.test.ts': "const t = 'owed';\n",
+    'src/b.test.tsx': "const t = 'owed';\n",
+  });
+  expect(findForbiddenWords(root).map((f) => [f.file, f.line])).toEqual([
+    [path.join('src', 'a.ts'), 1],
+    [path.join('src', 'a.ts'), 2],
+    [path.join('src', 'a.ts'), 3],
+    [path.join('src', 'a.ts'), 4],
+  ]);
+});
+
+it('checks app.json and package.json config', () => {
+  const good = {
+    expo: {
+      version: '1.0.0',
+      android: { blockedPermissions: ['android.permission.RECORD_AUDIO'] },
+      ios: { privacyManifests: { NSPrivacyTracking: false } },
+    },
+  };
+  expect(checkConfig(good, { version: '1.0.0' })).toEqual([]);
+  expect(checkConfig({ expo: { version: '1.0.0' } }, { version: '1.0.1' })).toHaveLength(3);
+  expect(checkConfig(good, { version: '1.0.1' })).toHaveLength(1);
 });

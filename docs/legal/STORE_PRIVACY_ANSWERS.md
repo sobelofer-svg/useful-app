@@ -87,6 +87,37 @@ Data types:
 
 Security practices answers: data is encrypted in transit (Yes); users can request deletion (Yes).
 
+## Android permissions
+
+Checked 12 December 2026 by running `expo prebuild --platform android` on a copy of the repo and reading each library's `AndroidManifest.xml` in `node_modules`. `app.json` `android.blockedPermissions` removes the unwanted ones from the merged manifest (`tools:node="remove"`). Re-check the merged manifest of the real release build (AAB) before submitting; the RevenueCat and Google Billing AARs are only merged by Gradle and were not inspected here.
+
+Permissions the release build should have:
+
+| Permission | Reason |
+|---|---|
+| `android.permission.INTERNET` | RevenueCat purchase checks. Nothing else is sent. |
+| `com.android.vending.BILLING` | Google Play subscriptions (added by the RevenueCat and Play Billing libraries). |
+| `android.permission.POST_NOTIFICATIONS` | Local reminder notifications (Android 13+). |
+| `android.permission.RECEIVE_BOOT_COMPLETED` | Lets `expo-notifications` restore scheduled local reminders after a restart. |
+| `android.permission.VIBRATE` | Notification vibration (added by React Native and `expo-notifications`). |
+| `android.permission.USE_BIOMETRIC` | App lock with fingerprint or face. |
+| `android.permission.USE_FINGERPRINT` | Older-device fallback for the same app lock (added by `expo-local-authentication`). |
+| `android.permission.CAMERA` | "Take photo" attachment (`launchCameraAsync` in `src/lib/attachments.ts`). Photo is copied into app storage. |
+
+Blocked in `app.json` (not needed):
+
+| Permission | Reason blocked |
+|---|---|
+| `android.permission.RECORD_AUDIO` | No audio recording (hard rule). |
+| `android.permission.READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE` | Photos and files come from the system picker. App files live in app storage. Added by `expo-image-picker`, `expo-file-system`, `expo-screen-capture`. |
+| `android.permission.READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO`, `READ_MEDIA_VISUAL_USER_SELECTED` | Same reason. The system photo picker needs no media permission. Play restricts these. |
+| `android.permission.DETECT_SCREEN_CAPTURE` | The app only blocks screenshots (`preventScreenCaptureAsync`). It never listens for them. |
+| `android.permission.SYSTEM_ALERT_WINDOW` | Added by the React Native template for dev tools only. Not needed in release. |
+| `com.google.android.c2dm.permission.RECEIVE` | Push (FCM) receive. We use local notifications only and request no push token. Local notifications do not use it. |
+| `com.google.android.gms.permission.AD_ID` | No advertising ID is used. Some SDK versions have added it. Blocking keeps the Play "advertising ID" answer at No. |
+
+Not declared, on purpose: `SCHEDULE_EXACT_ALARM` and `USE_EXACT_ALARM`. Reminders do not need to fire to the exact minute, and `expo-notifications` only needs `SCHEDULE_EXACT_ALARM` if the app asks for exact alarms. [Builder note: verify on a real Android 14 device that daily reminders still arrive after a restart.]
+
 ## Open questions for the lawyer
 
 1. Is an anonymous RevenueCat ID plus purchase history "linked to the user" for Apple? RevenueCat says anonymous IDs may be answered "No". Do we agree?
@@ -98,3 +129,4 @@ Security practices answers: data is encrypted in transit (Yes); users can reques
 7. Age rating versus "18+ parents only" statement.
 8. Website waitlist emails (Netlify Forms) are outside the app forms, but the privacy policy covers them. Confirm no other disclosure is needed.
 9. Before each submission, re-check Apple's and Google's current forms and RevenueCat's pages, because they change.
+10. iOS privacy manifest: `app.json` `ios.privacyManifests` declares no tracking, no tracking domains, purchase history collected (not linked, not for tracking; purposes App Functionality and Analytics, matching the Apple table above), and the required-reason API entries (UserDefaults CA92.1; FileTimestamp C617.1, 0A2A.1, 3B52.1; SystemBootTime 35F9.1; DiskSpace E174.1, 85F4.1) copied from the `PrivacyInfo.xcprivacy` files of `expo-file-system`, `expo-constants`, `expo-application`, `expo-notifications`, `expo-system-ui` and React Native. If the lawyer changes the Apple table (for example adds User ID), update the manifest to match.
