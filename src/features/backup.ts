@@ -31,13 +31,16 @@ export const BACKUP_EXTENSION = 'ieptracker';
 
 /**
  * Size limits protect the phone from a huge or crafted file. Export enforces the same numbers, so
- * a backup this app creates can always be imported. `archiveBytes` leaves room above `totalBytes`
- * for zip headers (about 100 bytes per entry, at most `entries`).
+ * a backup this app creates can always be imported. fflate zips and unzips in memory, so peak use
+ * is about twice the backup size (photos plus archive on export, archive plus entries on import);
+ * 64 MB keeps that near 130 MB, inside the heap a low-end Android phone leaves free.
+ * `archiveBytes` leaves room above `totalBytes` for zip headers (about 100 bytes per entry, at
+ * most `entries`).
  */
 export const LIMITS = {
-  archiveBytes: 416 * 1024 * 1024,
-  totalBytes: 400 * 1024 * 1024,
-  jsonBytes: 50 * 1024 * 1024,
+  archiveBytes: 72 * 1024 * 1024,
+  totalBytes: 64 * 1024 * 1024,
+  jsonBytes: 24 * 1024 * 1024,
   attachmentBytes: 40 * 1024 * 1024,
   entries: 50_001,
   children: 20,
@@ -127,7 +130,11 @@ export function dropMissingAttachments(
   };
 }
 
-const TOO_LARGE = 'This backup would be too large to export. Nothing was created.';
+export const megabytes = (bytes: number) => Math.max(0.1, Math.ceil(bytes / 104_857.6) / 10);
+
+const tooLarge = (bytes: number) =>
+  `This backup is too large to export in one file (${megabytes(bytes)} MB; the limit is ${LIMITS.totalBytes / 1024 / 1024} MB). Remove some photos, then try again. Nothing was created.`;
+const TOO_LARGE = tooLarge(LIMITS.totalBytes + 1);
 
 /** Throws a neutral `BackupError` if a backup of these rows could not be imported again. */
 export function assertRowCounts(rows: {
@@ -148,16 +155,15 @@ export function assertRowCounts(rows: {
   }
 }
 
-/** Throws if the files (by size, before they are read) would exceed what import accepts. */
-export function assertFileSizes(sizes: Iterable<number>): void {
-  let total = 0;
-  let count = 1; // backup.json
-  for (const size of sizes) {
-    count += 1;
-    total += size;
-    if (size > LIMITS.attachmentBytes || total > LIMITS.totalBytes || count > LIMITS.entries) {
-      throw new BackupError(TOO_LARGE);
-    }
+/**
+ * Throws if the files (by size, before they are read) would exceed what import accepts.
+ * `extraBytes` is the size of `backup.json` when it is already known.
+ */
+export function assertFileSizes(sizes: readonly number[], extraBytes = 0): void {
+  const total = sizes.reduce((a, b) => a + b, extraBytes);
+  if (sizes.length + 1 > LIMITS.entries) throw new BackupError(tooLarge(total));
+  if (sizes.some((size) => size > LIMITS.attachmentBytes) || total > LIMITS.totalBytes) {
+    throw new BackupError(tooLarge(total));
   }
 }
 
@@ -179,10 +185,7 @@ export function createArchive(
     sizes.push(bytes.length);
   }
   if (json.length > LIMITS.jsonBytes) throw new BackupError(TOO_LARGE);
-  assertFileSizes(sizes.slice(1));
-  if (json.length + sizes.slice(1).reduce((a, b) => a + b, 0) > LIMITS.totalBytes) {
-    throw new BackupError(TOO_LARGE);
-  }
+  assertFileSizes(sizes.slice(1), json.length);
   const zippable: Zippable = { [BACKUP_JSON_NAME]: json };
   for (const path of paths) {
     // Photos are already compressed; store them as they are.
@@ -441,13 +444,24 @@ export type ParsedBackup = {
   files: Map<string, Uint8Array>;
 };
 
+/** Import check on the file's size, done before the file is read into memory. */
+export function assertArchiveSize(size: number): void {
+  if (size > LIMITS.archiveBytes) {
+    throw new BackupError(
+      `This backup file is too large to import (${megabytes(size)} MB; the limit is ${megabytes(
+        LIMITS.archiveBytes,
+      )} MB).`,
+    );
+  }
+}
+
 /**
  * Unzips and fully validates a backup before anything is written. Throws `BackupError` with a
  * message safe to show. Rejects unexpected entries (bad names, `../`), oversize entries, and
  * rows that reference files the archive does not hold.
  */
 export function readArchive(bytes: Uint8Array): ParsedBackup {
-  if (bytes.length > LIMITS.archiveBytes) throw new BackupError('This backup file is too large.');
+  assertArchiveSize(bytes.length);
   let count = 0;
   let total = 0;
   let entries: Record<string, Uint8Array>;

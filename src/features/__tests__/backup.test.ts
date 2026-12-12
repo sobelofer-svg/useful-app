@@ -6,6 +6,8 @@ import { makeRepos } from '@/test/makeRepos';
 import {
   BackupError,
   LIMITS,
+  assertArchiveSize,
+  assertFileSizes,
   backupFileName,
   buildBackupData,
   createArchive,
@@ -146,6 +148,23 @@ describe('round trip', () => {
       contacts: data.contacts.map((c) => ({ ...c, attachmentPath: null })),
     };
     expect(() => createArchive(withPhoto, files)).toThrow(/too large to export/);
+  });
+
+  it('refuses many photos whose sizes add up past the total limit', () => {
+    const half = LIMITS.attachmentBytes;
+    expect(() => assertFileSizes([half, half])).toThrow(/too large to export in one file/);
+    expect(() => assertFileSizes([half], LIMITS.totalBytes)).toThrow(BackupError);
+    expect(() => assertFileSizes([1, 2, 3])).not.toThrow();
+  });
+
+  it('rejects an archive file over the size limit before unzipping', () => {
+    expect(() => assertArchiveSize(LIMITS.archiveBytes + 1)).toThrow(/too large to import/);
+    expect(() => assertArchiveSize(LIMITS.archiveBytes)).not.toThrow();
+    expect(() => readArchive(new Uint8Array(0))).toThrow(BackupError);
+  });
+
+  it('keeps total backup memory small enough for low-end phones', () => {
+    expect(LIMITS.totalBytes).toBeLessThanOrEqual(64 * 1024 * 1024);
   });
 
   it('keeps the archive limit above the total limit so export output can always be imported', () => {

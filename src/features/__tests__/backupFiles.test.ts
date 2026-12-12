@@ -6,6 +6,7 @@ import { makeRepos } from '@/test/makeRepos';
 
 import {
   BackupError,
+  LIMITS,
   buildBackupData,
   createArchive,
   readArchive,
@@ -133,6 +134,19 @@ describe('exportBackup', () => {
     expect(Sharing.shareAsync).not.toHaveBeenCalled();
     expect(new File(Paths.cache, 'IEP-backup-2026-12-09.ieptracker').exists).toBe(false);
     expect(read).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+  });
+
+  it('refuses to export when photos together exceed the total limit, without reading them', async () => {
+    const repos = seed();
+    writeLive('a.jpg', bytes(1, 2, 3));
+    jest.spyOn(File.prototype, 'size', 'get').mockReturnValue(LIMITS.totalBytes + 1);
+    const read = jest.spyOn(File.prototype, 'bytesSync');
+    await expect(
+      exportBackup(repos, { exportedOn: '2026-12-09', appVersion: '1.0.0' }),
+    ).rejects.toThrow(/too large to export in one file \(64\.[0-9] MB.*Remove some photos/);
+    expect(read).not.toHaveBeenCalled();
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
     jest.restoreAllMocks();
   });
 
@@ -373,6 +387,16 @@ describe('pickBackup', () => {
     const f = pickFile(createArchive(data, files));
     const result = await pickBackup();
     expect(result.status).toBe('ok');
+    expect(f.exists).toBe(false);
+  });
+
+  it('checks the file size before reading it, and still deletes the copy', async () => {
+    const f = pickFile(bytes(1, 2, 3));
+    jest.spyOn(File.prototype, 'size', 'get').mockReturnValue(LIMITS.archiveBytes + 1);
+    const read = jest.spyOn(File.prototype, 'bytes');
+    await expect(pickBackup()).rejects.toThrow(/too large to import \(72\.[0-9] MB/);
+    expect(read).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
     expect(f.exists).toBe(false);
   });
 

@@ -9,7 +9,7 @@ import { readReminderSettings, reminderFromBackup, writeReminderSettings } from 
 
 import {
   BackupError,
-  LIMITS,
+  assertArchiveSize,
   assertFileSizes,
   assertRowCounts,
   backupFileName,
@@ -133,7 +133,7 @@ export async function pickBackup(): Promise<PickResult> {
   if (!asset) return { status: 'canceled' };
   const file = new File(asset.uri);
   try {
-    if (file.size > LIMITS.archiveBytes) throw new BackupError('This backup file is too large.');
+    assertArchiveSize(file.size); // before the file is read into memory
     return { status: 'ok', parsed: readArchive(await file.bytes()) };
   } finally {
     try {
