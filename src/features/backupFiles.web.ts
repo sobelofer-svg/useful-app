@@ -71,7 +71,7 @@ async function assertFreeSpace(needed: number, action: 'create' | 'import') {
 let cleanup: Promise<void> = Promise.resolve();
 const removeNotLive = (): Promise<void> => {
   const name = stagingFolder(currentFolder());
-  cleanup = cleanup.then(() => removeFolder(name));
+  cleanup = cleanup.catch(() => {}).then(() => removeFolder(name));
   return cleanup;
 };
 
@@ -123,7 +123,11 @@ export function clearOldBackups(): void {
     } catch {
       return; // database not usable here; leave the folders alone
     }
-    await removeNotLive();
+    try {
+      await removeNotLive();
+    } catch {
+      // Best effort; the next start tries again.
+    }
   })();
 }
 
@@ -402,8 +406,14 @@ export async function importWithSafetyCopy(
       return null;
     }
   }
-  await verifyStaged(parsed.files);
-  const summary = applyBackup(repos, parsed);
-  if (status === 'created') removePreImportCopy();
-  return summary;
+  try {
+    await verifyStaged(parsed.files);
+    const summary = applyBackup(repos, parsed);
+    if (status === 'created') removePreImportCopy();
+    return summary;
+  } catch (e) {
+    // Like the phone, the safety copy stays so the records can be recovered; the staged files go.
+    discardStagedBackup();
+    throw e;
+  }
 }

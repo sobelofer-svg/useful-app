@@ -13,11 +13,17 @@ const mockPointer = new Map<string, string>();
 const mockDb = { opened: null as null | (() => void), paths: [] as string[] };
 let mockPick: Blob | null = null;
 let mockWriteError: Error | null = null;
+let mockRemoveError: Error | null = null;
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 jest.mock('expo-notifications', () => ({ AndroidImportance: {} }));
-jest.mock('expo-sqlite', () => ({}));
+const mockSqlite = { deleted: [] as string[] };
+jest.mock('expo-sqlite', () => ({
+  deleteDatabaseSync: (n: string) => void mockSqlite.deleted.push(n),
+  openDatabaseSync: () => ({ closeSync: () => {} }),
+  backupDatabaseSync: () => {},
+}));
 jest.mock('expo-document-picker', () => ({
   getDocumentAsync: async () =>
     mockPick
@@ -78,13 +84,16 @@ jest.mock('@/lib/browserFiles.web', () => {
       if (!mockDisk.has(name)) mockDisk.set(name, new Map());
       return handle(name);
     },
-    removeFolder: async (name: string) => void mockDisk.delete(name),
+    removeFolder: async (name: string) => {
+      if (mockRemoveError) throw mockRemoveError;
+      mockDisk.delete(name);
+    },
     readStoredFile: async () => null,
   };
 });
 
 // Loaded after the stand-ins above exist (a static import would be hoisted above them).
-const { clearOldBackups, pickBackup } =
+const { clearOldBackups, discardStagedBackup, importWithSafetyCopy, pickBackup } =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('../backupFiles.web') as typeof import('../backupFiles.web');
 
@@ -102,6 +111,8 @@ beforeEach(() => {
   mockPointer.clear();
   mockDb.paths = [];
   mockWriteError = null;
+  mockRemoveError = null;
+  mockSqlite.deleted = [];
   mockPick = null;
 });
 
@@ -168,5 +179,35 @@ describe('clearOldBackups on web', () => {
     expect(mockPointer.get(FOLDER_POINTER_KEY)).toBe(FOLDER_B);
     expect(mockDisk.has(FOLDER_A)).toBe(false);
     expect(mockDisk.has(FOLDER_B)).toBe(true);
+  });
+});
+
+describe('staged folder clean-up queue on web', () => {
+  it('still removes the folder after an earlier removal failed', async () => {
+    mockDisk.set(FOLDER_B, new Map([['x.jpg', new Uint8Array([1])]]));
+    mockRemoveError = new Error('boom');
+    discardStagedBackup();
+    await tick(10);
+    mockRemoveError = null;
+    discardStagedBackup();
+    await tick(10);
+    expect(mockDisk.has(FOLDER_B)).toBe(false);
+  });
+});
+
+describe('importWithSafetyCopy on web', () => {
+  const repos = { child: { list: () => [{ id: 1 }] } } as never;
+  const options = { appVersion: '1', continueWithoutCopy: async () => true };
+
+  it('discards staged files and keeps the safety copy when the import fails', async () => {
+    mockDisk.set(FOLDER_B, new Map([['other.jpg', new Uint8Array([1])]]));
+    const parsed = { data: {}, files: ['attachments/missing.jpg'] } as never;
+    await expect(importWithSafetyCopy(repos, parsed, options)).rejects.toThrow(
+      'no longer available',
+    );
+    await tick(10);
+    expect(mockDisk.has(FOLDER_B)).toBe(false);
+    // Only the pre-copy reset ran; the copy was not deleted after the failure.
+    expect(mockSqlite.deleted).toHaveLength(1);
   });
 });
