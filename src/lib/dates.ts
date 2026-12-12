@@ -1,4 +1,4 @@
-import { addDays } from './minutes';
+import { addDays, roundMinutes } from './minutes';
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
@@ -36,8 +36,9 @@ export function defaultIepEnd(start: string): string {
   return isValidYmd(start) ? addDays(start, 364) : start;
 }
 
+/** Whole minutes for display. Pass the unrounded value; this is the only rounding step. */
 export function formatMinutes(n: number): string {
-  return Math.round(n).toLocaleString('en-US');
+  return roundMinutes(n).toLocaleString('en-US');
 }
 
 const MONTH_NAMES = [

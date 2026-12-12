@@ -8,6 +8,7 @@ import {
   loggedSummary,
   monthRange,
   promisedMinutes,
+  roundMinutes,
   summarizeService,
   summarizeServices,
   thisMonthRange,
@@ -15,6 +16,7 @@ import {
   type MinutesService,
   type MinutesSession,
 } from '../minutes';
+import { formatMinutes } from '../dates';
 
 // 2026-09-01..2027-08-31 is 365 days.
 const IEP = { iepStartDate: '2026-09-01', iepEndDate: '2027-08-31' };
@@ -80,12 +82,12 @@ describe('promisedMinutes: weekly', () => {
   });
 
   it('prorates partial weeks by days/7', () => {
-    expect(promisedMinutes(svc(), range('2026-09-07', '2026-09-09'), IEP)).toBe(12.86);
-    expect(promisedMinutes(svc(), range('2026-09-07', '2026-09-07'), IEP)).toBe(4.29);
+    expect(promisedMinutes(svc(), range('2026-09-07', '2026-09-09'), IEP)).toBeCloseTo(90 / 7, 10);
+    expect(promisedMinutes(svc(), range('2026-09-07', '2026-09-07'), IEP)).toBeCloseTo(30 / 7, 10);
   });
 
   it('prorates a whole month by day count (30 days)', () => {
-    expect(promisedMinutes(svc(), range('2026-09-01', '2026-09-30'), IEP)).toBe(128.57);
+    expect(promisedMinutes(svc(), range('2026-09-01', '2026-09-30'), IEP)).toBeCloseTo(900 / 7, 10);
   });
 
   it('counts the 29th day of a leap February', () => {
@@ -95,7 +97,7 @@ describe('promisedMinutes: weekly', () => {
         range('2028-02-01', '2028-02-29'),
         LEAP_IEP,
       ),
-    ).toBe(124.29);
+    ).toBeCloseTo(870 / 7, 10);
     expect(
       promisedMinutes(svc({ startDate: '2027-01-01' }), range('2027-02-01', '2027-02-28'), IEP),
     ).toBe(120);
@@ -116,12 +118,18 @@ describe('promisedMinutes: monthly', () => {
 
   it('prorates a partial month by days in that month', () => {
     expect(promisedMinutes(monthly, range('2026-09-16', '2026-09-30'), IEP)).toBe(30);
-    expect(promisedMinutes(monthly, range('2026-10-01', '2026-10-10'), IEP)).toBe(19.35);
+    expect(promisedMinutes(monthly, range('2026-10-01', '2026-10-10'), IEP)).toBeCloseTo(
+      600 / 31,
+      10,
+    );
   });
 
   it('prorates each month separately when a range spans two months', () => {
     // 15/30 of 60 + 15/31 of 60
-    expect(promisedMinutes(monthly, range('2026-09-16', '2026-10-15'), IEP)).toBe(59.03);
+    expect(promisedMinutes(monthly, range('2026-09-16', '2026-10-15'), IEP)).toBeCloseTo(
+      30 + 900 / 31,
+      10,
+    );
   });
 
   it('uses 29 days for a leap February and 28 otherwise', () => {
@@ -155,13 +163,13 @@ describe('promisedMinutes: IEP period', () => {
     expect(promisedMinutes(period, range('2025-01-01', '2025-12-31'), IEP)).toBe(0);
   });
 
-  it('rounds exact halves up to 2 decimals despite float representation', () => {
+  it('returns the unrounded value (no 2-decimal pre-rounding)', () => {
     // 2026-09-01..2026-10-10 is 40 days. 3 * 29 / 40 = 2.175 exactly; 7 * 27 / 40 = 4.725.
     const short = { iepStartDate: '2026-09-01', iepEndDate: '2026-10-10' };
     const p3 = svc({ frequency: 'iep_period', minutesRequired: 3 });
     const p7 = svc({ frequency: 'iep_period', minutesRequired: 7 });
-    expect(promisedMinutes(p3, range('2026-09-01', '2026-09-29'), short)).toBe(2.18);
-    expect(promisedMinutes(p7, range('2026-09-01', '2026-09-27'), short)).toBe(4.73);
+    expect(promisedMinutes(p3, range('2026-09-01', '2026-09-29'), short)).toBe(87 / 40);
+    expect(promisedMinutes(p7, range('2026-09-01', '2026-09-27'), short)).toBe(189 / 40);
   });
 
   it('uses 366 days for an IEP period that contains Feb 29', () => {
@@ -175,7 +183,10 @@ describe('promisedMinutes: service dates', () => {
   it('prorates a service that starts mid-range', () => {
     // Active 2026-09-16..30 = 15 days.
     const weekly = svc({ startDate: '2026-09-16' });
-    expect(promisedMinutes(weekly, range('2026-09-01', '2026-09-30'), IEP)).toBe(64.29);
+    expect(promisedMinutes(weekly, range('2026-09-01', '2026-09-30'), IEP)).toBeCloseTo(
+      450 / 7,
+      10,
+    );
     const monthly = svc({ frequency: 'month', minutesRequired: 60, startDate: '2026-09-16' });
     expect(promisedMinutes(monthly, range('2026-09-01', '2026-09-30'), IEP)).toBe(30);
   });
@@ -398,5 +409,197 @@ describe('review fixes', () => {
       IEP,
     );
     expect(out[0]).toMatchObject({ loggedMinutes: 10, invalidCount: 1 });
+  });
+});
+
+describe('edge cases', () => {
+  const sess = (
+    date: string,
+    status: MinutesSession['status'],
+    minutes: number,
+  ): MinutesSession => ({
+    serviceId: 1,
+    date,
+    status,
+    minutes,
+  });
+
+  it('counts only sessions inside the range, whatever the service or IEP dates are', () => {
+    const service = { ...svc({ endDate: '2026-10-31' }), id: 1 };
+    const sessions = [
+      sess('2026-08-31', 'delivered', 30), // before service and IEP
+      sess('2026-09-15', 'delivered', 30),
+      sess('2026-12-01', 'delivered', 30), // after the service ended
+      sess('2027-09-01', 'partial', 10), // after the IEP ended
+    ];
+    const wide = range('2026-01-01', '2028-12-31');
+    const [row] = summarizeServices([service], sessions, wide, IEP);
+    // Logged minutes are facts as entered; only the report range filters them.
+    expect(row.loggedMinutes).toBe(100);
+    // Promised is clipped to service and IEP dates: 2026-09-01..2026-10-31 = 61 days.
+    expect(row.promisedMinutes).toBeCloseTo((30 * 61) / 7, 10);
+    const narrow = summarizeService(service, sessions, range('2026-09-01', '2027-08-31'), IEP);
+    expect(narrow.loggedMinutes).toBe(60);
+  });
+
+  it('promises nothing for a range wholly outside the IEP, but still lists logged sessions', () => {
+    const out = summarizeService(
+      svc({ startDate: '2025-01-01' }),
+      [sess('2027-09-10', 'delivered', 30)],
+      range('2027-09-01', '2027-09-30'),
+      IEP,
+    );
+    expect(out.promisedMinutes).toBe(0);
+    expect(out.loggedMinutes).toBe(30);
+  });
+
+  it('a partial session with 0 minutes counts as partial, adds no minutes, and is not invalid', () => {
+    const out = loggedSummary(
+      [sess('2026-09-02', 'partial', 0), sess('2026-09-03', 'delivered', 30)],
+      range('2026-09-01', '2026-09-30'),
+    );
+    expect(out).toMatchObject({
+      loggedMinutes: 30,
+      partialMinutes: 0,
+      partialCount: 1,
+      deliveredCount: 1,
+      invalidCount: 0,
+    });
+  });
+
+  it('a service that starts before the IEP is clipped to the IEP for every frequency', () => {
+    const start = { startDate: '2026-06-01' };
+    const r = range('2026-08-01', '2026-09-30');
+    // Only 2026-09-01..2026-09-30 (30 days) is inside the IEP.
+    expect(promisedMinutes(svc({ ...start, frequency: 'week' }), r, IEP)).toBeCloseTo(900 / 7, 10);
+    expect(promisedMinutes(svc({ ...start, frequency: 'month' }), r, IEP)).toBe(30);
+    expect(promisedMinutes(svc({ ...start, frequency: 'iep_period' }), r, IEP)).toBeCloseTo(
+      900 / 365,
+      10,
+    );
+  });
+
+  it('a one-day range', () => {
+    const day = range('2026-09-02', '2026-09-02');
+    expect(promisedMinutes(svc(), day, IEP)).toBeCloseTo(30 / 7, 10);
+    expect(promisedMinutes(svc({ frequency: 'month', minutesRequired: 60 }), day, IEP)).toBe(2); // 60 / 30
+    expect(promisedMinutes(svc({ frequency: 'iep_period', minutesRequired: 365 }), day, IEP)).toBe(
+      1,
+    );
+    expect(daysInclusive('2026-09-02', '2026-09-02')).toBe(1);
+    expect(
+      loggedSummary([sess('2026-09-02', 'delivered', 20), sess('2026-09-03', 'delivered', 5)], day)
+        .loggedMinutes,
+    ).toBe(20);
+  });
+
+  it('a range spanning several years incl. a leap year', () => {
+    const multi = { iepStartDate: '2026-01-01', iepEndDate: '2030-12-31' };
+    const all = range('2026-01-01', '2030-12-31');
+    // 5 years incl. 2028 leap: 1826 days.
+    expect(daysInclusive('2026-01-01', '2030-12-31')).toBe(1826);
+    expect(promisedMinutes(svc({ startDate: '2026-01-01', minutesRequired: 70 }), all, multi)).toBe(
+      18260,
+    );
+    // Whole calendar months are exact: 60 months * 100 = 6000, however long each month is.
+    expect(
+      promisedMinutes(
+        svc({ startDate: '2026-01-01', frequency: 'month', minutesRequired: 100 }),
+        all,
+        multi,
+      ),
+    ).toBe(6000);
+    expect(
+      promisedMinutes(
+        svc({ startDate: '2026-01-01', frequency: 'iep_period', minutesRequired: 1826 }),
+        all,
+        multi,
+      ),
+    ).toBe(1826);
+    // Feb 2028 has 29 days: 1 day is 1/29 of the month.
+    expect(
+      promisedMinutes(
+        svc({ frequency: 'month', minutesRequired: 29, startDate: '2026-01-01' }),
+        range('2028-02-29', '2028-02-29'),
+        multi,
+      ),
+    ).toBe(1);
+    // Leap day inside a single year-long range.
+    expect(daysInclusive('2028-01-01', '2028-12-31')).toBe(366);
+  });
+});
+
+describe('display rounding happens exactly once', () => {
+  // Round-half-up of the exact rational p/q (p, q non-negative integers), in integer math only.
+  const roundExact = (p: number, q: number) => {
+    const a = 2 * p + q;
+    const b = 2 * q;
+    return (a - (a % b)) / b;
+  };
+  const shown = (n: number) => formatMinutes(n);
+  const fmt = (whole: number) => whole.toLocaleString('en-US');
+  const MONTH_LCM = 377_580; // lcm(28, 29, 30, 31)
+
+  it('regression: 7 min per IEP period over 26 of 365 days shows 0, not 1', () => {
+    // Exact 7 * 26 / 365 = 0.4986... Rounding to 0.50 first, then to whole minutes, showed 1.
+    const p = svc({ frequency: 'iep_period', minutesRequired: 7 });
+    const v = promisedMinutes(p, range('2026-09-01', '2026-09-26'), IEP);
+    expect(v).toBeCloseTo((7 * 26) / 365, 12);
+    expect(roundMinutes(v)).toBe(0);
+    expect(shown(v)).toBe('0');
+  });
+
+  it('exact halves still round up (no float drift below .5)', () => {
+    // 1 of 2 IEP days; 15 of 30 September days; monthly sum that is exactly 1.5.
+    const two = { iepStartDate: '2026-09-01', iepEndDate: '2026-09-02' };
+    const p1 = svc({ frequency: 'iep_period', minutesRequired: 1 });
+    expect(shown(promisedMinutes(p1, range('2026-09-01', '2026-09-01'), two))).toBe('1');
+    const m1 = svc({ frequency: 'month', minutesRequired: 1 });
+    expect(shown(promisedMinutes(m1, range('2026-09-16', '2026-09-30'), IEP))).toBe('1');
+    // Sep 16..30 (15/30) + all of Oct (31/31) = 1.5 months of 1 minute.
+    expect(shown(promisedMinutes(m1, range('2026-09-16', '2026-10-31'), IEP))).toBe('2');
+  });
+
+  it('weekly: display equals rounding the exact value (brute force)', () => {
+    for (let req = 1; req <= 120; req++) {
+      for (let days = 1; days <= 60; days++) {
+        const r = range('2026-09-01', addDays('2026-09-01', days - 1));
+        const v = promisedMinutes(svc({ minutesRequired: req }), r, IEP);
+        expect(shown(v)).toBe(fmt(roundExact(req * days, 7)));
+      }
+    }
+  });
+
+  it('iep_period: display equals rounding the exact value (brute force)', () => {
+    const start = '2026-09-01';
+    for (const total of [...Array.from({ length: 40 }, (_, i) => i + 1), 365, 366]) {
+      const iep = { iepStartDate: start, iepEndDate: addDays(start, total - 1) };
+      for (let req = 1; req <= 30; req++) {
+        for (let days = 1; days <= Math.min(total, 60); days++) {
+          const p = svc({ frequency: 'iep_period', minutesRequired: req });
+          const v = promisedMinutes(p, range(start, addDays(start, days - 1)), iep);
+          expect(shown(v)).toBe(fmt(roundExact(req * days, total)));
+        }
+      }
+    }
+  });
+
+  it('month: display equals rounding the exact value (brute force, day-by-day oracle)', () => {
+    const wide = { iepStartDate: '2026-01-01', iepEndDate: '2030-12-31' };
+    // Starts every 5 days from Dec 2027 through Mar 2028 (crosses year end and leap February).
+    for (let s = 0; s <= 120; s += 5) {
+      const from = addDays('2027-12-01', s);
+      // Oracle: each day contributes req / daysInItsMonth, i.e. MONTH_LCM / dim units.
+      let units = 0;
+      for (let days = 1; days <= 62; days++) {
+        const d = addDays(from, days - 1);
+        units += MONTH_LCM / daysInMonth(Number(d.slice(0, 4)), Number(d.slice(5, 7)));
+        for (const req of [1, 2, 3, 5, 7, 11, 29, 30, 31, 45, 58, 60, 90, 120]) {
+          const m = svc({ frequency: 'month', minutesRequired: req, startDate: '2026-01-01' });
+          const v = promisedMinutes(m, range(from, d), wide);
+          expect(shown(v)).toBe(fmt(roundExact(req * units, MONTH_LCM)));
+        }
+      }
+    }
   });
 });

@@ -8,7 +8,9 @@ import type { Repositories } from '@/db/repositories';
 import { readReminderSettings, reminderFromBackup, writeReminderSettings } from './reminders';
 
 import {
+  BACKUP_EXTENSION,
   BackupError,
+  NO_DATA_MESSAGE,
   assertArchiveSize,
   assertFileSizes,
   assertRowCounts,
@@ -19,6 +21,7 @@ import {
   readArchive,
   referencedAttachments,
   summarizeBackup,
+  type BackupData,
   type BackupSummary,
   type ParsedBackup,
 } from './backup';
@@ -45,18 +48,15 @@ export function clearOldBackups() {
 export type BackupExportResult = { summary: BackupSummary; missingFiles: number };
 
 /**
- * Builds `IEP-backup-YYYY-MM-DD.ieptracker` in the cache and opens the share sheet. The temp file
- * is removed afterwards (on Android the receiving app may read it after the sheet closes, so it
- * is removed on the next export or app start instead). Throws if sharing is unavailable.
+ * Reads everything currently stored (rows plus attachment files) and zips it with the same
+ * builder and LIMITS as an export. Throws `BackupError` when there is no data or it is too large.
  */
-export async function exportBackup(
+function buildCurrentArchive(
   repos: Repositories,
-  options: { exportedOn: string; appVersion: string; now?: Date },
-): Promise<BackupExportResult> {
-  if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available');
-
+  options: { appVersion: string; now?: Date },
+): { data: BackupData; archive: Uint8Array; missingFiles: number } {
   const children = repos.child.list();
-  if (children.length === 0) throw new BackupError('There is no data to back up yet.');
+  if (children.length === 0) throw new BackupError(NO_DATA_MESSAGE);
   const base = buildBackupData(
     {
       children,
@@ -93,6 +93,21 @@ export async function exportBackup(
   }
   const data = dropMissingAttachments(base, new Set(files.keys()));
   const archive = createArchive(data, files);
+  return { data, archive, missingFiles: wanted.length - files.size };
+}
+
+/**
+ * Builds `IEP-backup-YYYY-MM-DD.ieptracker` in the cache and opens the share sheet. The temp file
+ * is removed afterwards (on Android the receiving app may read it after the sheet closes, so it
+ * is removed on the next export or app start instead). Throws if sharing is unavailable.
+ */
+export async function exportBackup(
+  repos: Repositories,
+  options: { exportedOn: string; appVersion: string; now?: Date },
+): Promise<BackupExportResult> {
+  if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available');
+
+  const { data, archive, missingFiles } = buildCurrentArchive(repos, options);
 
   clearOldBackups();
   const target = new File(Paths.cache, backupFileName(options.exportedOn));
@@ -114,7 +129,7 @@ export async function exportBackup(
       }
     }
   }
-  return { summary: summarizeBackup(data), missingFiles: wanted.length - files.size };
+  return { summary: summarizeBackup(data), missingFiles };
 }
 
 export type PickResult = { status: 'canceled' } | { status: 'ok'; parsed: ParsedBackup };
@@ -252,4 +267,69 @@ export function applyBackup(
     // The import already committed; compaction only removes leftovers from the file.
   }
   return summarizeBackup(data);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Safety copy before an import
+
+/** File name of the local copy kept while an import replaces the data. Lives in the document dir. */
+export const PRE_IMPORT_COPY_NAME = `pre-import-backup.${BACKUP_EXTENSION}`;
+
+export type SafetyCopyStatus = 'created' | 'no_data' | 'too_large' | 'failed';
+
+/**
+ * Writes the current data to `pre-import-backup.ieptracker` in the app's document folder (never
+ * shared, never leaves the phone). Not gated by the plan: it is safety, not export. Never throws.
+ * `no_data`: nothing to copy. `too_large`: over the backup LIMITS. `failed`: any other error.
+ */
+export function createPreImportCopy(
+  repos: Repositories,
+  options: { appVersion: string; now?: Date },
+): SafetyCopyStatus {
+  try {
+    const { archive } = buildCurrentArchive(repos, options);
+    const target = new File(Paths.document, PRE_IMPORT_COPY_NAME);
+    if (target.exists) target.delete();
+    target.create();
+    target.writeSync(archive);
+    return 'created';
+  } catch (e) {
+    if (!(e instanceof BackupError)) return 'failed';
+    return e.message === NO_DATA_MESSAGE ? 'no_data' : 'too_large';
+  }
+}
+
+/** Removes the safety copy; it holds the child's records. Never throws. */
+export function removePreImportCopy(): void {
+  try {
+    const target = new File(Paths.document, PRE_IMPORT_COPY_NAME);
+    if (target.exists) target.delete();
+  } catch {
+    // Best effort.
+  }
+}
+
+/**
+ * Import with a local safety copy: copy current data, replace it with the backup, then delete the
+ * copy. If the import fails the copy stays and the error is rethrown (existing data is rolled back
+ * by `applyBackup`). If the copy cannot be made, `continueWithoutCopy` decides; returns null when
+ * it answers false and nothing was changed.
+ */
+export async function importWithSafetyCopy(
+  repos: Repositories,
+  parsed: ParsedBackup,
+  options: {
+    appVersion: string;
+    continueWithoutCopy: (status: 'too_large' | 'failed') => Promise<boolean>;
+    store?: AttachmentStore;
+    now?: Date;
+  },
+): Promise<BackupSummary | null> {
+  const status = createPreImportCopy(repos, options);
+  if (status === 'too_large' || status === 'failed') {
+    if (!(await options.continueWithoutCopy(status))) return null;
+  }
+  const summary = applyBackup(repos, parsed, options.store);
+  if (status === 'created') removePreImportCopy();
+  return summary;
 }

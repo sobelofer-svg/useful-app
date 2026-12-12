@@ -1,6 +1,8 @@
 import type { Child, Contact, Service, Session } from '@/db/schema';
 
+import { buildPrepSheetHtml } from '../prepSheet';
 import { buildReportData, invalidNote, resolveRange, validateCustomRange } from '../reportData';
+import { buildReportHtml } from '../reportPdf';
 
 const child: Child = {
   id: 1,
@@ -265,5 +267,24 @@ describe('malformed service dates and provider details', () => {
     });
     expect(out.rows).toEqual([]);
     expect(out.hasServices).toBe(true);
+  });
+});
+
+describe('promised minutes are rounded once, at display', () => {
+  it('7 min per IEP period over 26 of 365 days shows 0 min on the report PDF and prep sheet', () => {
+    // Exact 7 * 26 / 365 = 0.4986. Pre-rounding to 0.50 used to print "1 min".
+    const data = buildReportData({
+      child,
+      services: [svc(1, 'Speech', { minutesRequired: 7, frequency: 'iep_period' })],
+      sessions: [],
+      contacts: [],
+      range: { start: '2026-09-01', end: '2026-09-26' },
+    });
+    expect(data.rows[0].promisedMinutes).toBeCloseTo((7 * 26) / 365, 12);
+    const pdf = buildReportHtml({ data, generatedOn: '2026-09-26' });
+    expect(pdf).toContain('<td class="num">0 min</td>');
+    expect(pdf).not.toContain('<td class="num">1 min</td>');
+    const prep = buildPrepSheetHtml({ data, generatedOn: '2026-09-26' });
+    expect(prep).toContain('Promised <b>0 min</b>');
   });
 });

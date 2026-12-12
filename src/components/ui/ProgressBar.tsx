@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { formatMinutes } from '@/lib/dates';
+import { roundMinutes } from '@/lib/minutes';
 import { radii, spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
@@ -9,8 +10,9 @@ type Props = { title: string; a11yName: string; logged: number; promised: number
 /** "X of Y min" row with a neutral bar. Never changes color when low; no deficit wording. */
 export function ProgressRow({ title, a11yName, logged, promised }: Props) {
   const { c } = useTheme();
-  const now = Math.round(logged);
-  const max = Math.round(promised);
+  // Same rounding as the text, so the bar and a11y values match the numbers shown.
+  const now = roundMinutes(logged);
+  const max = roundMinutes(promised);
   if (max <= 0) {
     return (
       <View style={styles.row}>

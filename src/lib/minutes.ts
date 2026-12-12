@@ -134,11 +134,17 @@ function intersect(a: DateRange, b: DateRange): DateRange | null {
   return toDayNumber(start) <= toDayNumber(end) ? { start, end } : null;
 }
 
+/** Least common multiple of every possible month length (28, 29, 30, 31). */
+const MONTH_LCM = 377_580;
+
 /**
- * Round half up to 2 decimals. `toPrecision(15)` strips binary float noise first, so exact
- * halves like 2.175 (stored as 2.17499999...) round up to 2.18 instead of down.
+ * The one rounding rule for showing minutes: nearest whole minute, halves up. Every screen,
+ * PDF and progress bar must round through this (directly or via `formatMinutes`) exactly once,
+ * on the unrounded value from this module. Never round a value that was already rounded.
  */
-const round2 = (n: number) => Math.round(Number((n * 100).toPrecision(15))) / 100;
+export function roundMinutes(n: number): number {
+  return Math.round(n);
+}
 
 // -------------------------------------------------------------------- promised
 
@@ -152,7 +158,13 @@ const round2 = (n: number) => Math.round(Number((n * 100).toPrecision(15))) / 10
  * - Days outside the IEP period never count, so promised minutes there are 0.
  *
  * The `archived` flag does not change the math: an archived service still has promised minutes
- * for past ranges (use `endDate` to stop a service). Result is rounded to 2 decimals.
+ * for past ranges (use `endDate` to stop a service).
+ *
+ * The result is NOT rounded. It is computed as one integer numerator over one integer
+ * denominator and a single final division, so it is the nearest double to the exact rational
+ * value. Exact halves (e.g. 0.5) are therefore represented exactly, and values within 1/(2*den)
+ * of a half never cross it, so `roundMinutes` on this result equals rounding the exact value.
+ * Round only at display time, with `roundMinutes` / `formatMinutes`.
  */
 export function promisedMinutes(service: MinutesService, range: DateRange, iep: IepPeriod): number {
   if (service.minutesRequired <= 0) return 0;
@@ -165,25 +177,27 @@ export function promisedMinutes(service: MinutesService, range: DateRange, iep: 
 
   switch (service.frequency) {
     case 'week':
-      return round2((service.minutesRequired * daysInclusive(window.start, window.end)) / 7);
+      return (service.minutesRequired * daysInclusive(window.start, window.end)) / 7;
     case 'month': {
-      let total = 0;
+      // Sum of minutesRequired * daysInMonthPart / daysInThatMonth, kept as an exact integer
+      // numerator over MONTH_LCM (summing float fractions would add error that can flip a .5).
+      let units = 0;
       let cursor = monthRange(window.start);
       for (;;) {
         const part = intersect(window, cursor);
         if (part) {
           const dim = daysInclusive(cursor.start, cursor.end);
-          total += (service.minutesRequired * daysInclusive(part.start, part.end)) / dim;
+          units += daysInclusive(part.start, part.end) * (MONTH_LCM / dim);
         }
         if (toDayNumber(cursor.end) >= toDayNumber(window.end)) break;
         cursor = monthRange(addDays(cursor.end, 1));
       }
-      return round2(total);
+      return (service.minutesRequired * units) / MONTH_LCM;
     }
     case 'iep_period': {
       const total = daysInclusive(period.start, period.end);
       if (total === 0) return 0;
-      return round2((service.minutesRequired * daysInclusive(window.start, window.end)) / total);
+      return (service.minutesRequired * daysInclusive(window.start, window.end)) / total;
     }
     default: {
       const unreachable: never = service.frequency;

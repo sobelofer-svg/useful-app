@@ -76,6 +76,8 @@ export class BackupError extends Error {
   }
 }
 
+export const NO_DATA_MESSAGE = 'There is no data to back up yet.';
+
 export const backupFileName = (exportedOn: string) =>
   `IEP-backup-${exportedOn}.${BACKUP_EXTENSION}`;
 
