@@ -3,65 +3,140 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Minutelle: IEP service minutes log. Get notified at launch</title>
-<meta name="description" content="A simple phone app for parents to log the IEP services their child receives and compare minutes promised with minutes logged. Join the waitlist.">
+<title>Minutelle: IEP Service Log. Get notified at launch</title>
+<meta name="description" content="Minutelle is a simple phone app for parents to log the IEP services their child receives and compare minutes promised with minutes logged. Join the waitlist.">
+<meta name="theme-color" content="#0F766E">
+<link rel="icon" type="image/png" href="/favicon.png">
 <style>
-  :root{--bg:#f7f7f4;--card:#fff;--ink:#1d2433;--muted:#5b6474;--accent:#2f6f5e;--line:#e3e4df}
+  :root{--primary:#0F766E;--pressed:#0B5E58;--tint:#E0F2EF;--bg:#F5F7F6;--surface:#fff;--border:#E1E7E5;--text:#13201F;--muted:#4F5D5B;--input:#6B7B78;--mint:#5EEAD4;--deep:#0B4F4A}
   *{box-sizing:border-box}
-  body{margin:0;font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
-  main{max-width:640px;margin:0 auto;padding:48px 20px 32px}
-  .tag{display:inline-block;font-size:13px;color:var(--accent);background:#e4efe9;border-radius:999px;padding:4px 12px;margin-bottom:16px}
-  h1{font-size:32px;line-height:1.2;margin:0 0 14px}
-  p.lead{font-size:19px;color:var(--muted);margin:0 0 28px}
-  ul.points{list-style:none;padding:0;margin:0 0 32px}
-  ul.points li{padding:12px 0 12px 32px;border-top:1px solid var(--line);position:relative}
-  ul.points li:before{content:"✓";position:absolute;left:4px;color:var(--accent);font-weight:700}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  a{color:var(--primary)}
+  a:focus-visible,button:focus-visible,input:focus-visible,.gallery:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+  .hero a:focus-visible{outline-color:var(--mint)}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+
+  /* Hero */
+  .hero{background:linear-gradient(160deg,#0F766E 0%,#0B4F4A 100%);color:#fff;padding:20px 0 48px}
+  .brand{display:flex;align-items:center;gap:12px;font-weight:700;font-size:21px;letter-spacing:-.01em;margin-bottom:40px}
+  .brand img{border-radius:10px;display:block}
+  .hero-grid{display:grid;gap:32px;align-items:start}
+  .tag{display:inline-block;font-size:14px;font-weight:600;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:6px 14px;margin:0 0 18px}
+  h1{font-size:34px;line-height:1.1;letter-spacing:-.02em;margin:0 0 16px}
+  h1 em{font-style:normal;color:var(--mint)}
+  .lead{font-size:19px;color:var(--tint);margin:0;max-width:34em}
+
+  /* Form card */
+  .card{background:var(--surface);color:var(--text);border-radius:20px;padding:24px;box-shadow:0 12px 32px rgba(0,0,0,.22)}
+  .card h2{font-size:20px;line-height:1.3;margin:0 0 14px}
   label{display:block;font-weight:600;margin-bottom:6px}
-  input[type=email]{width:100%;font-size:17px;padding:12px 14px;border:1px solid #c9ccc4;border-radius:10px}
-  .check{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:14px;font-size:15px}
-  .check input{margin-top:4px}
-  button{margin-top:18px;width:100%;font-size:17px;font-weight:600;color:#fff;background:var(--accent);border:0;border-radius:10px;padding:13px}
-  button:hover{filter:brightness(1.08)}
-  .small{font-size:14px;color:var(--muted)}
+  input[type=email]{width:100%;min-height:48px;font:inherit;padding:10px 14px;border:1.5px solid var(--input);border-radius:12px;background:#fff;color:var(--text)}
+  .check{display:flex;gap:12px;align-items:flex-start;font-weight:400;margin-top:14px;font-size:15px;line-height:1.45;min-height:44px}
+  .check input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--primary)}
+  button{margin-top:18px;width:100%;min-height:52px;font:inherit;font-weight:600;color:#fff;background:var(--primary);border:0;border-radius:12px;padding:12px;cursor:pointer}
+  button:hover{background:var(--pressed)}
+  button:active{background:var(--pressed);transform:scale(.99)}
+  .small{font-size:14px;color:var(--muted);margin:12px 0 0}
   .hidden{display:none}
-  h2{font-size:20px;margin:36px 0 8px}
-  footer{max-width:640px;margin:0 auto;padding:8px 20px 40px;font-size:13px;color:var(--muted)}
+
+  /* Sections */
+  section{padding:48px 0 0}
+  h2.section{font-size:26px;line-height:1.2;letter-spacing:-.01em;margin:0 0 16px}
+  ul.points{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+  ul.points li{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px 16px 16px 52px;position:relative}
+  ul.points li:before{content:"";position:absolute;left:16px;top:18px;width:22px;height:22px;border-radius:50%;background:var(--tint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F766E' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/16px no-repeat}
+
+  /* Gallery */
+  .gallery{list-style:none;margin:0;padding:4px 20px 16px;display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+  .gallery li{flex:0 0 min(70vw,260px);scroll-snap-align:center}
+  .gallery img{display:block;width:100%;height:auto;border-radius:16px;box-shadow:0 6px 20px rgba(19,32,31,.14);background:var(--tint)}
+
+  .privacy p{margin:0;color:var(--muted);font-size:15px;max-width:46em}
+  footer{margin-top:48px;border-top:1px solid var(--border);padding:24px 0 40px;font-size:14px;color:var(--muted)}
+  footer a{display:inline-block;padding:6px 0}
+
+  @media (min-width:760px){
+    .hero{padding-bottom:64px}
+    .hero-grid{grid-template-columns:1.1fr .9fr;gap:48px;align-items:center}
+    h1{font-size:48px}
+    ul.points{grid-template-columns:1fr 1fr}
+    .gallery{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible;padding:4px 0 0;gap:24px}
+    .gallery li{flex:none}
+  }
+  @media (prefers-reduced-motion:no-preference){
+    button{transition:background-color .15s ease,transform .1s ease}
+  }
 </style>
 </head>
 <body>
+<header class="hero">
+  <div class="wrap">
+    <div class="brand"><img src="/img/icon-192.png" width="44" height="44" alt="">Minutelle</div>
+    <div class="hero-grid">
+      <div>
+        <p class="tag">Coming soon to iPhone and Android</p>
+        <h1>Keep your own record of your child's <em>IEP services</em></h1>
+        <p class="lead">Minutelle is a simple app for parents. Log each service session, see minutes promised next to minutes logged, and export a dated PDF to bring to your next IEP meeting.</p>
+      </div>
+
+      <div class="card">
+        <form name="waitlist" method="POST" action="/thanks.html" data-netlify="true" netlify-honeypot="company">
+          <input type="hidden" name="form-name" value="waitlist">
+          <p class="hidden"><label>Leave this empty: <input name="company"></label></p>
+          <label for="email">Get notified when the app launches</label>
+          <input id="email" type="email" name="email" required autocomplete="email" placeholder="you@example.com">
+          <label class="check"><input type="checkbox" name="adult" value="yes" required> I'm 18 or older.</label>
+          <label class="check"><input type="checkbox" name="open_to_chat" value="yes"> I'm open to a short call to share feedback (optional).</label>
+          <button type="submit">Join the waitlist</button>
+          <p class="small">We only ask for your email. No child or school information.</p>
+        </form>
+      </div>
+    </div>
+  </div>
+</header>
+
 <main>
-  <span class="tag">In development · iPhone and Android</span>
-  <h1>Keep your own record of your child's IEP services</h1>
-  <p class="lead">A simple app for parents: log each service session, see minutes promised next to minutes logged, and export a dated PDF to bring to your next IEP meeting.</p>
-
-  <ul class="points">
-    <li>Enter the services and minutes listed in your child's IEP once.</li>
-    <li>Log a session in a few taps, or note one that didn't happen.</li>
-    <li>See promised vs. logged minutes for each service, by week or month.</li>
-    <li>Export a dated PDF summary you can print or share.</li>
-    <li>Your data stays on your phone. No accounts, no ads, no tracking.</li>
-  </ul>
-
-  <div class="card">
-    <form name="waitlist" method="POST" action="/thanks.html" data-netlify="true" netlify-honeypot="company">
-      <input type="hidden" name="form-name" value="waitlist">
-      <p class="hidden"><label>Leave this empty: <input name="company"></label></p>
-      <label for="email">Get notified when the app launches</label>
-      <input id="email" type="email" name="email" required autocomplete="email" placeholder="you@example.com">
-      <label class="check"><input type="checkbox" name="adult" value="yes" required> I'm 18 or older.</label>
-      <label class="check"><input type="checkbox" name="open_to_chat" value="yes"> I'm open to a short call to share feedback (optional).</label>
-      <button type="submit">Join the waitlist</button>
-      <p class="small">We only ask for your email. No child or school information.</p>
-    </form>
+  <div class="wrap">
+    <section aria-labelledby="how">
+      <h2 class="section" id="how">How it works</h2>
+      <ul class="points">
+        <li>Enter the services and minutes listed in your child's IEP once.</li>
+        <li>Log a session in a few taps, or note one that didn't happen.</li>
+        <li>See promised vs. logged minutes for each service, by week or month.</li>
+        <li>Export a dated PDF summary you can print or share.</li>
+        <li>Your data stays on your phone. No accounts, no ads, no tracking.</li>
+      </ul>
+    </section>
   </div>
 
-  <h2>Privacy</h2>
-  <p class="small">We collect only the email you enter (and whether you ticked the boxes). We use it to tell you when the app launches and, if you said yes, to ask about a short feedback call. We don't sell or share it, and we don't use analytics or ad trackers on this page. Signups are stored by our web host, Netlify. To have your email deleted, write to <a href="mailto:iepminutes@gmail.com">iepminutes@gmail.com</a> and we'll remove it.</p>
+  <section aria-labelledby="preview">
+    <div class="wrap"><h2 class="section" id="preview">A look inside</h2></div>
+    <div class="wrap" style="padding:0">
+      <ul class="gallery" tabindex="0" aria-label="Minutelle app screenshots, scroll sideways to see more">
+        <li><img src="/img/1-home.webp" width="600" height="1300" loading="lazy" alt="Every service, at a glance: the Minutelle home screen lists speech therapy and occupational therapy with minutes logged next to minutes promised."></li>
+        <li><img src="/img/2-log.webp" width="600" height="1300" loading="lazy" alt="Log a session in seconds: a form with service, status (delivered, partial or missed), minutes, date and an optional note."></li>
+        <li><img src="/img/3-timeline.webp" width="600" height="1300" loading="lazy" alt="A dated record of every session: the timeline lists logged sessions and school emails or calls, with filters by service."></li>
+        <li><img src="/img/4-report.webp" width="600" height="1300" loading="lazy" alt="Clear numbers for any date range: the report shows minutes promised and minutes logged per service, with an option to export a dated PDF."></li>
+        <li><img src="/img/5-prep.webp" width="600" height="1300" loading="lazy" alt="Walk into your IEP meeting ready: a one-page PDF prep sheet with minutes promised and logged, recent notes and space for your questions."></li>
+        <li><img src="/img/6-reminder.webp" width="600" height="1300" loading="lazy" alt="A gentle weekly nudge: an optional reminder to log sessions, where you pick the day. Stays on your phone."></li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <section class="privacy" aria-labelledby="privacy">
+      <h2 class="section" id="privacy">Privacy</h2>
+      <p>We collect only the email you enter (and whether you ticked the boxes). We use it to tell you when the app launches and, if you said yes, to ask about a short feedback call. We don't sell or share it, and we don't use analytics or ad trackers on this page. Signups are stored by our web host, Netlify. To have your email deleted, write to <a href="mailto:iepminutes@gmail.com">iepminutes@gmail.com</a> and we'll remove it.</p>
+    </section>
+  </div>
 </main>
+
 <footer>
-  <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a><br>
-  Minutelle is a personal record-keeping tool. It is not legal advice and is not affiliated with any school or school district.
+  <div class="wrap">
+    <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a><br>
+    Minutelle is a personal record-keeping tool. It is not legal advice and is not affiliated with any school or school district.
+  </div>
 </footer>
 </body>
 </html>
