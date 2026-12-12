@@ -7,6 +7,7 @@ import {
   type AttachmentState,
   type PickSource,
 } from '@/lib/attachments';
+import { ValidationError } from '@/db/validate';
 import { platformFeatures } from '@/lib/platformFeatures';
 import { radii, spacing, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -47,24 +48,30 @@ export function AttachmentField({ label, value, onChange, testID = 'attachment' 
         );
         setDenied(true);
       }
-    } catch {
-      setError('Could not open the photo picker. Please try again.');
+    } catch (e) {
+      setError(
+        e instanceof ValidationError
+          ? e.message
+          : 'Could not open the photo picker. Please try again.',
+      );
     }
   };
 
   return (
     <View style={styles.wrap}>
       <Text style={[styles.label, { color: c.text }]}>{label}</Text>
-      {uri ? (
+      {hasPhoto ? (
         <View style={styles.preview}>
-          <Image
-            source={{ uri }}
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel="Attached photo"
-            style={[styles.thumb, { borderColor: c.border, backgroundColor: c.track }]}
-            testID={`${testID}-thumb`}
-          />
+          {uri ? (
+            <Image
+              source={{ uri }}
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="Attached photo"
+              style={[styles.thumb, { borderColor: c.border, backgroundColor: c.track }]}
+              testID={`${testID}-thumb`}
+            />
+          ) : null}
           <View style={styles.flex}>
             <Button
               label="Remove photo"

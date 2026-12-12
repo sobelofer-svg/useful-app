@@ -9,7 +9,6 @@ import {
   MAX_ATTACHMENT_SIDE,
   attachmentFromPath,
   isSafeAttachmentPath,
-  keptPhotoExtension,
   newAttachmentName,
   type AttachmentState,
 } from './attachmentPaths';
@@ -29,13 +28,24 @@ export type PickSource = 'library' | 'camera';
 export type PickResult =
   { status: 'picked'; uri: string } | { status: 'canceled' } | { status: 'denied' };
 
+const NOT_A_PHOTO = 'This file could not be used as a photo. Choose a JPEG or PNG photo.';
+
 /** Opens the browser's file chooser (library only; there is no camera button on web). */
 export async function pickImage(_source: PickSource): Promise<PickResult> {
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
-    allowsEditing: false,
-    quality: 1,
-  });
+  let result: ImagePicker.ImagePickerResult;
+  try {
+    result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: false,
+      quality: 1,
+    });
+  } catch (e) {
+    // The picker rejects a non-image file with "Unsupported file type"; anything else is a real failure.
+    if (e instanceof Error && /unsupported file type/i.test(e.message)) {
+      throw new ValidationError('photo', NOT_A_PHOTO);
+    }
+    throw e;
+  }
   const asset = result.canceled ? undefined : result.assets[0];
   return asset ? { status: 'picked', uri: asset.uri } : { status: 'canceled' };
 }
@@ -46,13 +56,12 @@ export async function pickImage(_source: PickSource): Promise<PickResult> {
  */
 export const MAX_PICKED_BYTES = 30 * 1024 * 1024;
 
-const NOT_A_PHOTO = 'This file could not be used as a photo. Choose a JPEG or PNG photo.';
 
 /**
- * Stores a picked photo in browser storage, downscaled and saved as JPEG. If the browser cannot
- * decode a photo format (for example HEIC outside Safari), the original bytes are kept under the
- * matching extension. Other files and very large files are refused with a ValidationError
- * (shown as a form message); the original stays on the computer, so nothing is lost.
+ * Stores a picked photo in browser storage, downscaled and saved as JPEG. A file the browser
+ * cannot decode (for example HEIC outside Safari, or a non-image), and very large files, are
+ * refused with a ValidationError (shown as a form message) rather than stored undisplayable;
+ * the original stays on the computer, so nothing is lost.
  */
 export async function saveAttachment(sourceUri: string): Promise<string> {
   const original = await (await fetch(sourceUri)).blob();
@@ -60,17 +69,12 @@ export async function saveAttachment(sourceUri: string): Promise<string> {
     throw new ValidationError('photo', NOT_A_PHOTO);
   }
   let stored: Blob;
-  let ext: string;
   try {
     stored = await blobToJpeg(original, MAX_ATTACHMENT_SIDE, ATTACHMENT_JPEG_QUALITY);
-    ext = 'jpg';
   } catch {
-    const kept = keptPhotoExtension(original.type);
-    if (!kept) throw new ValidationError('photo', NOT_A_PHOTO);
-    stored = original;
-    ext = kept;
+    throw new ValidationError('photo', NOT_A_PHOTO);
   }
-  const name = newAttachmentName(ext, Date.now(), Math.random());
+  const name = newAttachmentName('jpg', Date.now(), Math.random());
   try {
     await writeStoredFile(name, stored);
   } catch {

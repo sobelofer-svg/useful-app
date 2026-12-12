@@ -27,25 +27,6 @@ export function attachmentFileName(relativePath: string | null | undefined): str
   return relativePath.slice(ATTACHMENT_DIR.length + 1);
 }
 
-/** Photo types kept as-is when the browser cannot re-encode them (by MIME type). */
-const KEPT_PHOTO_TYPES: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/heic': 'heic',
-  'image/heif': 'heif',
-  'image/avif': 'avif',
-};
-
-/**
- * Extension to keep an undecodable photo under, or null to refuse the file. Only plain photo
- * formats: never SVG (it can hold script) or non-image files.
- */
-export function keptPhotoExtension(mimeType: string): string | null {
-  return KEPT_PHOTO_TYPES[mimeType.toLowerCase().split(';')[0].trim()] ?? null;
-}
-
 /** A new unique file name like `lq3k9x-ab12cd34.jpg`. */
 export function newAttachmentName(ext: string, now: number, random: number): string {
   return `${now.toString(36)}-${random.toString(36).slice(2, 10)}.${ext}`;

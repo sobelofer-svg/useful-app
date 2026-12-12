@@ -301,21 +301,3 @@ describe('attachment path helpers', () => {
     expect(fitWithin(800, 600, 1600)).toEqual({ width: 800, height: 600 });
   });
 });
-
-describe('keptPhotoExtension', () => {
-  const { keptPhotoExtension } =
-    jest.requireActual<typeof import('../attachmentPaths')>('../attachmentPaths');
-
-  it('keeps plain photo formats under their own extension', () => {
-    expect(keptPhotoExtension('image/jpeg')).toBe('jpg');
-    expect(keptPhotoExtension('image/HEIC')).toBe('heic');
-    expect(keptPhotoExtension('image/png; charset=binary')).toBe('png');
-  });
-
-  it('refuses non-photos, SVG and unknown types', () => {
-    expect(keptPhotoExtension('video/mp4')).toBeNull();
-    expect(keptPhotoExtension('application/pdf')).toBeNull();
-    expect(keptPhotoExtension('image/svg+xml')).toBeNull();
-    expect(keptPhotoExtension('')).toBeNull();
-  });
-});
