@@ -3,17 +3,15 @@ import { Text } from 'react-native';
 
 import { DatabaseGate } from '../DatabaseGate';
 
-const mockUseMigrations = jest.fn();
-jest.mock('drizzle-orm/expo-sqlite/migrator', () => ({
-  useMigrations: (...a: unknown[]) => mockUseMigrations(...a),
+const mockMigrate = jest.fn();
+jest.mock('@/db/migrateWithSafetyCopy', () => ({
+  migrateWithSafetyCopy: () => mockMigrate(),
 }));
-jest.mock('@/db/client', () => ({ db: {} }));
-jest.mock('../../../drizzle/migrations', () => ({ __esModule: true, default: {} }));
 
-beforeEach(() => mockUseMigrations.mockReset());
+beforeEach(() => mockMigrate.mockReset());
 
 it('shows a labelled spinner while migrating', async () => {
-  mockUseMigrations.mockReturnValue({ success: false, error: undefined });
+  mockMigrate.mockReturnValue(new Promise(() => {}));
   await render(
     <DatabaseGate>
       <Text>app</Text>
@@ -23,7 +21,7 @@ it('shows a labelled spinner while migrating', async () => {
 });
 
 it('shows neutral failure text, no raw error, and Try again re-runs migrations', async () => {
-  mockUseMigrations.mockReturnValue({ success: false, error: new Error('SQLITE boom Maya') });
+  mockMigrate.mockRejectedValue(new Error('SQLITE boom Maya'));
   await render(
     <DatabaseGate>
       <Text>app</Text>
@@ -31,11 +29,11 @@ it('shows neutral failure text, no raw error, and Try again re-runs migrations',
   );
   expect(screen.queryByText(/boom|Maya/)).toBeNull();
   expect(screen.getByText('Could not open your data')).toBeTruthy();
-  const calls = mockUseMigrations.mock.calls.length;
-  mockUseMigrations.mockReturnValue({ success: true, error: undefined });
+  const calls = mockMigrate.mock.calls.length;
+  mockMigrate.mockResolvedValue(undefined);
   await act(async () => {
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   });
-  expect(mockUseMigrations.mock.calls.length).toBeGreaterThan(calls);
+  expect(mockMigrate.mock.calls.length).toBeGreaterThan(calls);
   expect(screen.getByText('app')).toBeTruthy();
 });
