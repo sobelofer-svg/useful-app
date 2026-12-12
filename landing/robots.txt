@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://iep-minutes.netlify.app/sitemap.xml
