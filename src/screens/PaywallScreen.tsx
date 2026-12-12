@@ -29,6 +29,8 @@ const COMPARISON: { feature: string; free: string; paid: string }[] = [
   { feature: 'Backup file export', free: 'No', paid: 'Yes' },
 ];
 
+const isWebBuild = Platform.OS === 'web';
+
 export function PaywallScreen({
   reason,
   onClose,
@@ -105,7 +107,7 @@ export function PaywallScreen({
       inset
       footer={
         <>
-          {ent.isPro ? null : (
+          {ent.isPro || isWebBuild ? null : (
             <Button
               testID="subscribe"
               label="Subscribe"
@@ -120,7 +122,7 @@ export function PaywallScreen({
       }
     >
       <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
-        {ent.isPro ? 'Your paid plan' : 'Paid plan'}
+        {isWebBuild ? 'Plans' : ent.isPro ? 'Your paid plan' : 'Paid plan'}
       </Text>
       {reason ? (
         <Text style={[styles.body, { color: c.textSecondary }]}>{PAYWALL_REASON_TEXT[reason]}</Text>
@@ -152,7 +154,11 @@ export function PaywallScreen({
         ))}
       </View>
 
-      {ent.isPro ? (
+      {isWebBuild ? (
+        <Text testID="web-plans-note" style={[styles.body, { color: c.text }]}>
+          Plans are available in the phone app.
+        </Text>
+      ) : ent.isPro ? (
         <View style={styles.gap}>
           <Text testID="pro-status" style={[styles.body, { color: c.text }]}>
             {statusText(ent.info)}
@@ -229,14 +235,16 @@ export function PaywallScreen({
         </Text>
       ) : null}
 
-      <Button
-        testID="restore"
-        label="Restore purchases"
-        variant="secondary"
-        onPress={() => void restore()}
-        loading={restoreGuard.saving}
-        disabled={buyGuard.saving || ent.mode !== 'live'}
-      />
+      {isWebBuild ? null : (
+        <Button
+          testID="restore"
+          label="Restore purchases"
+          variant="secondary"
+          onPress={() => void restore()}
+          loading={restoreGuard.saving}
+          disabled={buyGuard.saving || ent.mode !== 'live'}
+        />
+      )}
 
       <View style={styles.links}>
         <Pressable

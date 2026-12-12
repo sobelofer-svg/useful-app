@@ -70,6 +70,10 @@
         "com.google.android.c2dm.permission.RECEIVE"
       ]
     },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
     "plugins": [
       "expo-router",
       [

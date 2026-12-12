@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { FormScreen } from '@/components/ui/Screen';
@@ -8,16 +8,23 @@ import { NotLegalAdvice } from '@/components/NotLegalAdvice';
 import { TERMS_URL, PRIVACY_POLICY_URL } from '@/config';
 import { useRepos } from '@/db/RepoContext';
 import { openUrl } from '@/lib/openUrl';
+import { platformFeatures } from '@/lib/platformFeatures';
 import { elevation, radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
 export const CONSENT_LABEL =
   'I understand this app stores sensitive information about my child on this phone. I am a parent or guardian aged 18 or over.';
 
+export const WEB_CONSENT_LABEL =
+  'I understand this app stores sensitive information about my child in this browser on this computer. I am a parent or guardian aged 18 or over.';
+
+const isWeb = platformFeatures(Platform.OS).isWeb;
+
 export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
   const repos = useRepos();
   const { c, scheme } = useTheme();
   const [checked, setChecked] = useState(false);
+  const consentLabel = isWeb ? WEB_CONSENT_LABEL : CONSENT_LABEL;
 
   const cont = () => {
     if (!checked) return;
@@ -69,16 +76,19 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Ionicons name="lock-closed-outline" size={22} color={c.primary} />
         </View>
-        <Text style={[styles.cardTitle, { color: c.text }]}>Your data stays on your phone</Text>
+        <Text style={[styles.cardTitle, { color: c.text }]}>
+          {isWeb ? 'Your data stays in this browser' : 'Your data stays on your phone'}
+        </Text>
         <Text style={[styles.cardBody, { color: c.textSecondary }]}>
-          Everything you enter is stored on this device only. There are no accounts and no servers
-          that hold your information.
+          {isWeb
+            ? "Everything you enter is stored in this browser on this computer only. There are no accounts and no servers that hold your information. If you clear this browser's site data, your records are deleted."
+            : 'Everything you enter is stored on this device only. There are no accounts and no servers that hold your information.'}
         </Text>
       </View>
       <NotLegalAdvice />
       <Pressable
         accessibilityRole="checkbox"
-        accessibilityLabel={CONSENT_LABEL}
+        accessibilityLabel={consentLabel}
         accessibilityState={{ checked }}
         onPress={() => setChecked((v) => !v)}
         style={styles.consentRow}
@@ -95,7 +105,7 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
         >
           {checked ? <Ionicons name="checkmark" size={18} color={c.textOnPrimary} /> : null}
         </View>
-        <Text style={[styles.consentText, { color: c.text }]}>{CONSENT_LABEL}</Text>
+        <Text style={[styles.consentText, { color: c.text }]}>{consentLabel}</Text>
       </Pressable>
       <Text style={[styles.agreeText, { color: c.textSecondary }]}>
         By continuing, you agree to the Terms of Use and the Privacy Policy.
