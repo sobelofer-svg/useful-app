@@ -24,7 +24,9 @@ jest.mock('expo-file-system', () => {
     delete() {
       mockFs.files.delete(this.uri);
     }
-    move(to: File) {
+    // Async like expo-file-system 58.
+    async move(to: File) {
+      await Promise.resolve();
       if (mockFs.failMove) throw new Error('move failed');
       mockFs.files.delete(this.uri);
       mockFs.files.add(to.uri);

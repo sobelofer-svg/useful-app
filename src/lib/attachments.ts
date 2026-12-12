@@ -84,7 +84,8 @@ export async function saveAttachment(sourceUri: string): Promise<string> {
     processedUri = null;
   }
   const name = `${base}.${processedUri ? 'jpg' : extensionOf(sourceUri)}`;
-  new File(processedUri ?? sourceUri).copy(new File(dir, name));
+  // `copy` is async in expo-file-system 58: the source must not be deleted before it resolves.
+  await new File(processedUri ?? sourceUri).copy(new File(dir, name));
   if (processedUri) {
     try {
       new File(processedUri).delete();
