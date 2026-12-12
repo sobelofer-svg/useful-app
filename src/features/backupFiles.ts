@@ -1,5 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { Directory, File, Paths } from 'expo-file-system';
+import { Directory, File, FileMode, Paths, type FileHandle } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
@@ -11,16 +11,18 @@ import {
   BACKUP_EXTENSION,
   BackupError,
   NO_DATA_MESSAGE,
+  NotEnoughSpaceError,
   assertArchiveSize,
   assertFileSizes,
   assertRowCounts,
   backupFileName,
   buildBackupData,
-  createArchive,
-  dropMissingAttachments,
-  readArchive,
+  readArchiveStream,
   referencedAttachments,
   summarizeBackup,
+  writeArchive,
+  type ArchivePhoto,
+  type StagingArea,
   type BackupData,
   type BackupSummary,
   type ParsedBackup,
@@ -33,8 +35,12 @@ const STAGING_DIR = 'attachments-import';
 const OLD_DIR = 'attachments-old';
 const FILE_PREFIX = `${LIVE_DIR}/`;
 
-/** Removes backup files left in the cache; they hold child data. Never throws. */
+/**
+ * Removes backup files left in the cache, and attachments read from a backup that was never
+ * imported; they hold child data. Never throws.
+ */
 export function clearOldBackups() {
+  discardStagedBackup();
   try {
     const dir = new Directory(Paths.cache);
     for (const item of dir.list()) {
@@ -47,14 +53,51 @@ export function clearOldBackups() {
 
 export type BackupExportResult = { summary: BackupSummary; missingFiles: number };
 
+/** Room kept free on top of what a backup needs, for the filesystem and the app itself. */
+const SPACE_MARGIN = 32 * 1024 * 1024;
+/** Allowance for `backup.json` when sizing an export (its real size is known only at the end). */
+const JSON_ALLOWANCE = 8 * 1024 * 1024;
+
+/** Throws a neutral `NotEnoughSpaceError` when the phone reports less free space than `needed`. */
+function assertFreeSpace(needed: number, action: 'create' | 'import') {
+  let free: unknown;
+  try {
+    free = Paths.availableDiskSpace;
+  } catch {
+    return; // not reported; the write itself will fail if the disk is full
+  }
+  if (typeof free === 'number' && Number.isFinite(free) && free < needed + SPACE_MARGIN) {
+    throw new NotEnoughSpaceError(action);
+  }
+}
+
+const deleteQuietly = (item: File | Directory) => {
+  try {
+    if (item.exists) item.delete();
+  } catch {
+    // Best effort.
+  }
+};
+
+const closeQuietly = (handle: FileHandle | null) => {
+  try {
+    handle?.close();
+  } catch {
+    // Best effort.
+  }
+};
+
 /**
- * Reads everything currently stored (rows plus attachment files) and zips it with the same
- * builder and LIMITS as an export. Throws `BackupError` when there is no data or it is too large.
+ * Reads everything currently stored (rows plus attachment files) and streams it into `target` with
+ * the same writer and LIMITS as an import. Photos are read one at a time and released, so memory
+ * does not grow with the backup. Throws `BackupError` when there is no data, it is too large, or
+ * the disk is too full; the partly written `target` is deleted on any failure.
  */
-function buildCurrentArchive(
+async function writeCurrentArchive(
   repos: Repositories,
+  target: File,
   options: { appVersion: string; now?: Date },
-): { data: BackupData; archive: Uint8Array; missingFiles: number } {
+): Promise<{ data: BackupData; missingFiles: number }> {
   const children = repos.child.list();
   if (children.length === 0) throw new BackupError(NO_DATA_MESSAGE);
   const base = buildBackupData(
@@ -68,7 +111,7 @@ function buildCurrentArchive(
     { exportedAt: (options.now ?? new Date()).toISOString(), appVersion: options.appVersion },
   );
 
-  // Same limits as import: fail before reading photos into memory or writing anything.
+  // Same limits as import: fail before reading photos or writing anything.
   assertRowCounts(base);
 
   // A record whose file is gone keeps its text; only the dead reference is left out.
@@ -83,17 +126,33 @@ function buildCurrentArchive(
     }
   }
   assertFileSizes(present.map((p) => p.size));
-  const files = new Map<string, Uint8Array>();
-  for (const { path, file } of present) {
-    try {
-      files.set(path, file.bytesSync());
-    } catch {
-      // Treated as missing.
-    }
+  assertFreeSpace(
+    present.reduce((sum, p) => sum + p.size, JSON_ALLOWANCE),
+    'create',
+  );
+
+  const photos: ArchivePhoto[] = present.map(({ path, file }) => ({
+    path,
+    read: () => file.bytes(),
+  }));
+  let handle: FileHandle | null = null;
+  try {
+    deleteQuietly(target);
+    target.create();
+    handle = target.open(FileMode.Truncate);
+    const out = handle;
+    const { data, missingFiles } = await writeArchive(base, photos, (chunk) =>
+      out.writeBytesSync(chunk),
+    );
+    handle.close();
+    handle = null;
+    // Files already absent before reading, plus any that could not be read.
+    return { data, missingFiles: wanted.length - present.length + missingFiles };
+  } catch (e) {
+    closeQuietly(handle);
+    deleteQuietly(target);
+    throw e;
   }
-  const data = dropMissingAttachments(base, new Set(files.keys()));
-  const archive = createArchive(data, files);
-  return { data, archive, missingFiles: wanted.length - files.size };
 }
 
 /**
@@ -107,36 +166,57 @@ export async function exportBackup(
 ): Promise<BackupExportResult> {
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available');
 
-  const { data, archive, missingFiles } = buildCurrentArchive(repos, options);
-
   clearOldBackups();
   const target = new File(Paths.cache, backupFileName(options.exportedOn));
   try {
-    if (target.exists) target.delete();
-    target.create();
-    target.writeSync(archive);
+    const { data, missingFiles } = await writeCurrentArchive(repos, target, options);
     await Sharing.shareAsync(target.uri, {
       mimeType: 'application/octet-stream',
       UTI: 'public.data',
       dialogTitle: 'Minutelle backup',
     });
+    return { summary: summarizeBackup(data), missingFiles };
   } finally {
-    if (Platform.OS !== 'android') {
-      try {
-        if (target.exists) target.delete();
-      } catch {
-        // Best effort.
-      }
-    }
+    if (Platform.OS !== 'android') deleteQuietly(target);
   }
-  return { summary: summarizeBackup(data), missingFiles };
 }
 
 export type PickResult = { status: 'canceled' } | { status: 'ok'; parsed: ParsedBackup };
 
+const stagingDir = () => new Directory(Paths.document, STAGING_DIR);
+
+/** Writes attachments into the staging folder, one open file at a time. */
+function stagingArea(dir: Directory): StagingArea {
+  const fileFor = (path: string) => {
+    if (!path.startsWith(FILE_PREFIX)) throw new BackupError('Unexpected attachment path.');
+    return new File(dir, path.slice(FILE_PREFIX.length));
+  };
+  return {
+    open(path) {
+      const file = fileFor(path);
+      file.create();
+      const handle = file.open(FileMode.Truncate);
+      return { write: (chunk) => handle.writeBytesSync(chunk), close: () => handle.close() };
+    },
+    remove: (path) => deleteQuietly(fileFor(path)),
+  };
+}
+
 /**
- * Lets the user choose a backup file, then reads and fully validates it. Nothing is written to
- * the app. Throws `BackupError` (safe to show) when the file is not a usable backup.
+ * Removes the folder holding files read from a chosen backup (they are child data). Safe to call
+ * at any time: after a successful import the folder has already become the attachments folder.
+ * Never throws.
+ */
+export function discardStagedBackup(): void {
+  deleteQuietly(stagingDir());
+}
+
+/**
+ * Lets the user choose a backup file, then streams it through validation. Attachments are written
+ * to the staging folder as they are read; nothing else in the app is touched. Throws
+ * `BackupError` (safe to show) when the file is not a usable backup; the staging folder is
+ * removed in that case. After a successful pick the caller must either import the result or call
+ * `discardStagedBackup`.
  */
 export async function pickBackup(): Promise<PickResult> {
   const picked = await DocumentPicker.getDocumentAsync({
@@ -147,22 +227,36 @@ export async function pickBackup(): Promise<PickResult> {
   const asset = picked.canceled ? undefined : picked.assets[0];
   if (!asset) return { status: 'canceled' };
   const file = new File(asset.uri);
+  let handle: FileHandle | null = null;
   try {
-    assertArchiveSize(file.size); // before the file is read into memory
-    return { status: 'ok', parsed: readArchive(await file.bytes()) };
+    assertArchiveSize(file.size); // before the file is read
+    assertFreeSpace(file.size, 'import'); // the staged copy of the attachments
+    discardStagedBackup(); // left by an earlier attempt
+    const dir = stagingDir();
+    dir.create({ idempotent: true, intermediates: true });
+    handle = file.open(FileMode.ReadOnly);
+    const input = handle;
+    const parsed = await readArchiveStream(
+      { read: (max) => input.readBytes(max) },
+      stagingArea(dir),
+    );
+    return { status: 'ok', parsed };
+  } catch (e) {
+    discardStagedBackup();
+    throw e;
   } finally {
-    try {
-      if (file.exists) file.delete(); // the picker's cached copy holds child data
-    } catch {
-      // Best effort.
-    }
+    closeQuietly(handle);
+    deleteQuietly(file); // the picker's cached copy holds child data
   }
 }
 
 /** Swaps the attachments folder in one step so a failed import can be undone. */
 export type AttachmentStore = {
-  /** Writes the files into a staging folder; the live folder is not touched. */
-  stage(files: ReadonlyMap<string, Uint8Array>): void;
+  /**
+   * Checks that the staging folder (filled while the backup was read) holds `files`, and sets
+   * aside any folder an earlier interrupted import left. The live folder is not touched.
+   */
+  stage(files: readonly string[]): void;
   /** Moves the staging folder into place, keeping the old folder aside. */
   swap(): void;
   /** Undoes `stage` and `swap`. Never throws. */
@@ -186,19 +280,18 @@ export function createAttachmentStore(): AttachmentStore {
   let swapped = false;
   return {
     stage(files) {
-      remove(staging());
+      const dir = staging();
+      const gone = () =>
+        new BackupError('The backup files are no longer available. Choose the file again.');
+      if (!dir.exists) throw gone();
+      for (const path of files) {
+        if (!path.startsWith(FILE_PREFIX)) throw new BackupError('Unexpected attachment path.');
+        if (!new File(dir, path.slice(FILE_PREFIX.length)).exists) throw gone();
+      }
       // An earlier import that stopped between the two renames in `swap` leaves the only copy of
       // the files in the old folder. Put it back instead of deleting it.
       if (!live().exists && old().exists) old().rename(LIVE_DIR);
       remove(old());
-      const dir = staging();
-      dir.create({ idempotent: true, intermediates: true });
-      for (const [path, bytes] of files) {
-        if (!path.startsWith(FILE_PREFIX)) throw new BackupError('Unexpected attachment path.');
-        const file = new File(dir, path.slice(FILE_PREFIX.length));
-        file.create();
-        file.writeSync(bytes);
-      }
     },
     swap() {
       hadLive = live().exists;
@@ -282,19 +375,15 @@ export type SafetyCopyStatus = 'created' | 'no_data' | 'too_large' | 'failed';
  * shared, never leaves the phone). Not gated by the plan: it is safety, not export. Never throws.
  * `no_data`: nothing to copy. `too_large`: over the backup LIMITS. `failed`: any other error.
  */
-export function createPreImportCopy(
+export async function createPreImportCopy(
   repos: Repositories,
   options: { appVersion: string; now?: Date },
-): SafetyCopyStatus {
+): Promise<SafetyCopyStatus> {
   try {
-    const { archive } = buildCurrentArchive(repos, options);
-    const target = new File(Paths.document, PRE_IMPORT_COPY_NAME);
-    if (target.exists) target.delete();
-    target.create();
-    target.writeSync(archive);
+    await writeCurrentArchive(repos, new File(Paths.document, PRE_IMPORT_COPY_NAME), options);
     return 'created';
   } catch (e) {
-    if (!(e instanceof BackupError)) return 'failed';
+    if (!(e instanceof BackupError) || e instanceof NotEnoughSpaceError) return 'failed';
     return e.message === NO_DATA_MESSAGE ? 'no_data' : 'too_large';
   }
 }
@@ -325,9 +414,12 @@ export async function importWithSafetyCopy(
     now?: Date;
   },
 ): Promise<BackupSummary | null> {
-  const status = createPreImportCopy(repos, options);
+  const status = await createPreImportCopy(repos, options);
   if (status === 'too_large' || status === 'failed') {
-    if (!(await options.continueWithoutCopy(status))) return null;
+    if (!(await options.continueWithoutCopy(status))) {
+      discardStagedBackup();
+      return null;
+    }
   }
   const summary = applyBackup(repos, parsed, options.store);
   if (status === 'created') removePreImportCopy();

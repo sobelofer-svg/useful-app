@@ -1,4 +1,4 @@
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { Unzip, UnzipInflate, deflateSync, strFromU8, strToU8 } from 'fflate';
 
 import { SETTING_KEYS, type SettingKey } from '@/db/repositories';
 import {
@@ -31,15 +31,16 @@ export const BACKUP_EXTENSION = 'ieptracker';
 
 /**
  * Size limits protect the phone from a huge or crafted file. Export enforces the same numbers, so
- * a backup this app creates can always be imported. fflate zips and unzips in memory, so peak use
- * is about twice the backup size (photos plus archive on export, archive plus entries on import);
- * 64 MB keeps that near 130 MB, inside the heap a low-end Android phone leaves free.
+ * a backup this app creates can always be imported. Export and import stream one entry at a time
+ * (see `writeArchive` and `readArchiveStream`), so memory use does not depend on the total: peak is
+ * one photo (at most `attachmentBytes`, usually under 1 MB) plus `backup.json` plus small buffers.
+ * The caps are bounded by free disk space instead, which both sides check first.
  * `archiveBytes` leaves room above `totalBytes` for zip headers (about 100 bytes per entry, at
  * most `entries`).
  */
 export const LIMITS = {
-  archiveBytes: 72 * 1024 * 1024,
-  totalBytes: 64 * 1024 * 1024,
+  archiveBytes: Math.round(1.05 * 1024 * 1024 * 1024),
+  totalBytes: 1024 * 1024 * 1024,
   jsonBytes: 24 * 1024 * 1024,
   attachmentBytes: 40 * 1024 * 1024,
   entries: 50_001,
@@ -73,6 +74,18 @@ export class BackupError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'BackupError';
+  }
+}
+
+/** Not enough free space on the phone. Neutral message, nothing was changed. */
+export class NotEnoughSpaceError extends BackupError {
+  constructor(action: 'create' | 'import') {
+    super(
+      action === 'create'
+        ? 'There is not enough free space on this phone to create the backup. Free up some space, then try again. Nothing was created.'
+        : 'There is not enough free space on this phone to import this backup. Free up some space, then try again.',
+    );
+    this.name = 'NotEnoughSpaceError';
   }
 }
 
@@ -169,33 +182,160 @@ export function assertFileSizes(sizes: readonly number[], extraBytes = 0): void 
   }
 }
 
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+/** CRC-32 of the bytes, as zip stores it. */
+export function crc32(data: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < data.length; i += 1) c = CRC_TABLE[(c ^ data[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
 /**
- * Zips `backup.json` plus the attachment files. Throws if a referenced file is missing, or if the
- * result would exceed LIMITS (the same checks `readArchive` applies), before anything is written.
+ * Writes a zip one entry at a time to `sink`. Every local header carries the real sizes and CRC
+ * (no "data descriptor" after the data): the entry is in memory when it is added, so they are
+ * known. That matters for reading: a streaming reader can only skip to the next entry reliably
+ * when sizes come first; otherwise it has to scan the data for the next header signature, which
+ * random photo bytes can imitate. Only the small central directory is kept until `finish`.
  */
-export function createArchive(
-  data: BackupData,
-  files: ReadonlyMap<string, Uint8Array>,
-): Uint8Array {
-  assertRowCounts(data);
-  const json = strToU8(JSON.stringify(data));
-  const paths = referencedAttachments(data);
-  const sizes: number[] = [json.length];
-  for (const path of paths) {
-    const bytes = files.get(path);
-    if (!bytes) throw new BackupError('An attachment file is missing.');
-    sizes.push(bytes.length);
+class ZipEntryWriter {
+  private offset = 0;
+  private readonly records: {
+    name: Uint8Array;
+    method: number;
+    crc: number;
+    packed: number;
+    size: number;
+    at: number;
+  }[] = [];
+
+  constructor(
+    private readonly sink: (chunk: Uint8Array) => void,
+    private readonly maxBytes: number,
+  ) {}
+
+  /** Bytes written so far. */
+  get length() {
+    return this.offset;
   }
-  if (json.length > LIMITS.jsonBytes) throw new BackupError(TOO_LARGE);
-  assertFileSizes(sizes.slice(1), json.length);
-  const zippable: Zippable = { [BACKUP_JSON_NAME]: json };
-  for (const path of paths) {
+
+  private emit(chunk: Uint8Array) {
+    this.offset += chunk.length;
+    if (this.offset > this.maxBytes) throw new BackupError(TOO_LARGE);
+    this.sink(chunk);
+  }
+
+  add(name: string, data: Uint8Array, compress: boolean) {
+    const nameBytes = strToU8(name);
+    const packed = compress ? deflateSync(data, { level: 6 }) : data;
+    const record = {
+      name: nameBytes,
+      method: compress ? 8 : 0,
+      crc: crc32(data),
+      packed: packed.length,
+      size: data.length,
+      at: this.offset,
+    };
+    const header = new Uint8Array(30 + nameBytes.length);
+    const v = new DataView(header.buffer);
+    v.setUint32(0, 0x04034b50, true);
+    v.setUint16(4, 20, true); // version needed
+    v.setUint16(8, record.method, true);
+    v.setUint16(12, 0x21, true); // date: 1980-01-01 (nothing here depends on the time)
+    v.setUint32(14, record.crc, true);
+    v.setUint32(18, record.packed, true);
+    v.setUint32(22, record.size, true);
+    v.setUint16(26, nameBytes.length, true);
+    header.set(nameBytes, 30);
+    this.emit(header);
+    this.emit(packed);
+    this.records.push(record);
+  }
+
+  /** Writes the central directory and returns the archive size. */
+  finish(): number {
+    if (this.records.length > 0xffff) throw new BackupError(TOO_LARGE);
+    const start = this.offset;
+    for (const r of this.records) {
+      const entry = new Uint8Array(46 + r.name.length);
+      const v = new DataView(entry.buffer);
+      v.setUint32(0, 0x02014b50, true);
+      v.setUint16(4, 20, true); // version made by
+      v.setUint16(6, 20, true); // version needed
+      v.setUint16(10, r.method, true);
+      v.setUint16(14, 0x21, true);
+      v.setUint32(16, r.crc, true);
+      v.setUint32(20, r.packed, true);
+      v.setUint32(24, r.size, true);
+      v.setUint16(28, r.name.length, true);
+      v.setUint32(42, r.at, true);
+      entry.set(r.name, 46);
+      this.emit(entry);
+    }
+    const end = new Uint8Array(22);
+    const v = new DataView(end.buffer);
+    v.setUint32(0, 0x06054b50, true);
+    v.setUint16(8, this.records.length, true);
+    v.setUint16(10, this.records.length, true);
+    v.setUint32(12, this.offset - start, true);
+    v.setUint32(16, start, true);
+    this.emit(end);
+    return this.offset;
+  }
+}
+
+/** A photo to include: read on demand, so only one is in memory at a time. */
+export type ArchivePhoto = { path: string; read: () => Promise<Uint8Array> };
+
+/**
+ * Streams a backup to `sink` (called with each chunk, in order). Photos go first, one at a time:
+ * read, checked against LIMITS, written, released. A photo that cannot be read is left out, and
+ * `backup.json` (written last) drops the reference to it. Throws `BackupError` if the result
+ * would exceed LIMITS (the same checks `readArchiveStream` applies); the caller discards the
+ * partial output.
+ */
+export async function writeArchive(
+  base: BackupData,
+  photos: readonly ArchivePhoto[],
+  sink: (chunk: Uint8Array) => void,
+): Promise<{ data: BackupData; missingFiles: number; bytes: number }> {
+  assertRowCounts(base);
+  const zip = new ZipEntryWriter(sink, LIMITS.archiveBytes);
+  const written = new Set<string>();
+  let total = 0;
+  if (photos.length + 1 > LIMITS.entries) throw new BackupError(tooLarge(total));
+  for (const photo of photos) {
+    let bytes: Uint8Array | null;
+    try {
+      bytes = await photo.read();
+    } catch {
+      bytes = null; // treated as missing
+    }
+    if (!bytes) continue;
+    total += bytes.length;
+    if (bytes.length > LIMITS.attachmentBytes || total > LIMITS.totalBytes) {
+      throw new BackupError(tooLarge(total));
+    }
     // Photos are already compressed; store them as they are.
-    zippable[path] = [files.get(path)!, { level: 0 }];
+    zip.add(photo.path, bytes, false);
+    written.add(photo.path);
+    bytes = null; // release before the next photo is read
   }
-  const archive = zipSync(zippable, { level: 6 });
-  if (archive.length > LIMITS.archiveBytes) throw new BackupError(TOO_LARGE);
-  return archive;
+  const data = dropMissingAttachments(base, written);
+  const json = strToU8(JSON.stringify(data));
+  if (json.length > LIMITS.jsonBytes || total + json.length > LIMITS.totalBytes) {
+    throw new BackupError(TOO_LARGE);
+  }
+  zip.add(BACKUP_JSON_NAME, json, true);
+  return { data, missingFiles: photos.length - written.size, bytes: zip.finish() };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -442,11 +582,14 @@ export function parseBackupJson(json: string): BackupData {
 
 export type ParsedBackup = {
   data: BackupData;
-  /** Only files that rows reference, keyed by relative path (`attachments/<name>`). */
-  files: Map<string, Uint8Array>;
+  /**
+   * Paths (`attachments/<name>`) of the files rows reference. Each one was already written to the
+   * staging folder while reading; nothing else was kept.
+   */
+  files: string[];
 };
 
-/** Import check on the file's size, done before the file is read into memory. */
+/** Import check on the file's size, done before the file is read. */
 export function assertArchiveSize(size: number): void {
   if (size > LIMITS.archiveBytes) {
     throw new BackupError(
@@ -457,56 +600,162 @@ export function assertArchiveSize(size: number): void {
   }
 }
 
+/** Where the archive's bytes come from. `read` returns an empty array at the end. */
+export type ByteSource = { read: (max: number) => Promise<Uint8Array> };
+/** Receives one attachment's bytes; closed when the entry ends or the import fails. */
+export type StagedWriter = { write: (chunk: Uint8Array) => void; close: () => void };
+/** Where attachments are written while reading, so they never pile up in memory. */
+export type StagingArea = {
+  open: (path: string) => StagedWriter;
+  remove: (path: string) => void;
+};
+
+const READ_CHUNK = 1024 * 1024;
 /**
- * Unzips and fully validates a backup before anything is written. Throws `BackupError` with a
- * message safe to show. Rejects unexpected entries (bad names, `../`), oversize entries, and
- * rows that reference files the archive does not hold.
+ * Bytes handed to the unzipper at a time. Deflate can expand about 1000 times, so this bounds the
+ * memory one crafted entry can take before the size checks stop it (about 64 MB).
  */
-export function readArchive(bytes: Uint8Array): ParsedBackup {
-  assertArchiveSize(bytes.length);
+const PUSH_SLICE = 64 * 1024;
+
+const notABackup = () => new BackupError('This file is not a Minutelle backup.');
+
+/**
+ * Reads and fully validates a backup, streaming. Memory holds one read chunk, `backup.json`, and
+ * the unzipper's buffers; attachments go straight to `staging`. Throws `BackupError` with a
+ * message safe to show, and the caller removes whatever was staged. Rejects unexpected entries
+ * (bad names, `../`, repeated names), entries without declared sizes, oversize entries and totals
+ * (checked on the bytes actually produced, not only on declared sizes), truncated files, and rows
+ * that reference files the archive does not hold. Files no row references are removed again.
+ */
+export async function readArchiveStream(
+  source: ByteSource,
+  staging: StagingArea,
+): Promise<ParsedBackup> {
+  let failure: unknown = null;
   let count = 0;
   let total = 0;
-  let entries: Record<string, Uint8Array>;
-  try {
-    entries = unzipSync(bytes, {
-      filter(file) {
-        if (file.name.endsWith('/')) return false; // folder entries hold nothing
-        count += 1;
-        if (count > LIMITS.entries) throw new BackupError('This backup has too many files.');
-        const isJson = file.name === BACKUP_JSON_NAME;
-        if (!isJson && !isSafeAttachmentPath(file.name)) {
-          throw new BackupError('This backup holds a file in an unexpected place.');
+  let json: Uint8Array | null = null;
+  const seen = new Set<string>();
+  const staged = new Set<string>();
+  let open: StagedWriter | null = null;
+
+  const unzip = new Unzip();
+  unzip.register(UnzipInflate);
+  unzip.onfile = (file) => {
+    if (failure) return;
+    const name = file.name;
+    try {
+      if (name.endsWith('/')) {
+        // Folders hold nothing (a deflated empty folder takes 2 bytes). One without declared sizes,
+        // or with a large packed size, is refused: it is never started, so fflate would keep its
+        // bytes in memory.
+        if (file.originalSize !== 0 || file.size === undefined || file.size > 64) {
+          throw notABackup();
         }
-        const max = isJson ? LIMITS.jsonBytes : LIMITS.attachmentBytes;
-        if (file.originalSize > max)
-          throw new BackupError('This backup holds a file that is too large.');
-        total += file.originalSize;
-        if (total > LIMITS.totalBytes) throw new BackupError('This backup is too large.');
-        return true;
-      },
-    });
-  } catch (e) {
-    if (e instanceof BackupError) throw e;
-    throw new BackupError('This file is not a Minutelle backup.');
-  }
+        return;
+      }
+      count += 1;
+      if (count > LIMITS.entries) throw new BackupError('This backup has too many files.');
+      const isJson = name === BACKUP_JSON_NAME;
+      if (!isJson && !isSafeAttachmentPath(name)) {
+        throw new BackupError('This backup holds a file in an unexpected place.');
+      }
+      // Compared in lower case: phones usually ignore case in file names.
+      if (seen.has(name.toLowerCase())) throw new BackupError('This backup holds a file twice.');
+      seen.add(name.toLowerCase());
+      // Sizes must come first. Without them a stream cannot tell where an entry ends.
+      const declared = file.originalSize;
+      if (declared === undefined) throw notABackup();
+      const max = isJson ? LIMITS.jsonBytes : LIMITS.attachmentBytes;
+      if (declared > max) throw new BackupError('This backup holds a file that is too large.');
+      if (total + declared > LIMITS.totalBytes) throw new BackupError('This backup is too large.');
 
-  const json = entries[BACKUP_JSON_NAME];
-  if (!json) throw new BackupError('This file is not a Minutelle backup.');
-  // Declared sizes can be wrong; check what was really produced.
-  if (json.length > LIMITS.jsonBytes)
-    throw new BackupError('This backup holds a file that is too large.');
-  const data = parseBackupJson(strFromU8(json));
-
-  const files = new Map<string, Uint8Array>();
-  for (const path of referencedAttachments(data)) {
-    const file = entries[path];
-    if (!file) throw new BackupError('The backup is missing one of its photos or attachments.');
-    if (file.length > LIMITS.attachmentBytes) {
-      throw new BackupError('This backup holds a file that is too large.');
+      const parts: Uint8Array[] = [];
+      let received = 0;
+      const writer = isJson ? null : staging.open(name);
+      open = writer;
+      file.ondata = (err, chunk, final) => {
+        if (failure) return;
+        try {
+          if (err) throw notABackup();
+          // Declared sizes can be wrong; check what is really produced.
+          received += chunk.length;
+          total += chunk.length;
+          if (received > max) throw new BackupError('This backup holds a file that is too large.');
+          if (total > LIMITS.totalBytes) throw new BackupError('This backup is too large.');
+          if (writer) writer.write(chunk);
+          else parts.push(chunk.slice());
+          if (!final) return;
+          if (received !== declared) throw notABackup();
+          if (writer) {
+            writer.close();
+            open = null;
+            staged.add(name);
+          } else {
+            json = new Uint8Array(received);
+            let at = 0;
+            for (const part of parts) {
+              json.set(part, at);
+              at += part.length;
+            }
+          }
+        } catch (e) {
+          failure = e;
+          file.terminate();
+        }
+      };
+      file.start();
+    } catch (e) {
+      // Keep the first error: for an unknown compression method fflate reports it through
+      // `ondata` (which records a BackupError) and then throws a TypeError from `start`.
+      failure = failure ?? e;
     }
-    files.set(path, file);
+  };
+
+  const push = (chunk: Uint8Array, final: boolean) => {
+    try {
+      unzip.push(chunk, final);
+    } catch (e) {
+      throw failure ?? (e instanceof BackupError ? e : notABackup());
+    }
+    if (failure) throw failure;
+  };
+
+  try {
+    let read = 0;
+    for (;;) {
+      const chunk = await source.read(READ_CHUNK);
+      if (chunk.length === 0) break;
+      read += chunk.length;
+      if (read > LIMITS.archiveBytes) assertArchiveSize(read);
+      for (let i = 0; i < chunk.length; i += PUSH_SLICE) {
+        push(chunk.subarray(i, i + PUSH_SLICE), false);
+      }
+    }
+    push(new Uint8Array(0), true); // fails if an entry was cut short
+    const jsonBytes = json as Uint8Array | null; // set by the callbacks above
+    if (!jsonBytes) throw notABackup();
+    const data = parseBackupJson(strFromU8(jsonBytes));
+
+    const files = referencedAttachments(data);
+    const wanted = new Set(files);
+    for (const path of files) {
+      if (!staged.has(path)) {
+        throw new BackupError('The backup is missing one of its photos or attachments.');
+      }
+    }
+    for (const path of staged) if (!wanted.has(path)) staging.remove(path);
+    return { data, files };
+  } finally {
+    const leftover = open as StagedWriter | null;
+    if (leftover) {
+      try {
+        leftover.close();
+      } catch {
+        // Best effort.
+      }
+    }
   }
-  return { data, files };
 }
 
 // ---------------------------------------------------------------------------------------------

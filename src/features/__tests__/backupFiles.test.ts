@@ -1,21 +1,23 @@
+import { zipSync, strToU8 } from 'fflate';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 
+import { makeArchive, readArchive } from '@/test/archive';
 import { makeRepos } from '@/test/makeRepos';
 
 import {
   BackupError,
   LIMITS,
   buildBackupData,
-  createArchive,
-  readArchive,
   type BackupData,
+  type ParsedBackup,
 } from '../backup';
 import {
   applyBackup,
   clearOldBackups,
   createAttachmentStore,
+  discardStagedBackup,
   exportBackup,
   pickBackup,
   type AttachmentStore,
@@ -99,7 +101,7 @@ describe('exportBackup', () => {
     const result = await exportBackup(repos, { exportedOn: '2026-12-09', appVersion: '1.0.0' });
 
     expect(sharedUri).toMatch(/IEP-backup-2026-12-09\.ieptracker$/);
-    const parsed = readArchive(sharedBytes);
+    const parsed = await readArchive(sharedBytes);
     expect(parsed.data.children).toHaveLength(1);
     expect(parsed.data.appVersion).toBe('1.0.0');
     expect([...parsed.files.keys()]).toEqual(['attachments/a.jpg']);
@@ -125,9 +127,8 @@ describe('exportBackup', () => {
   it('fails with a neutral message before writing when the limits are exceeded', async () => {
     const repos = seed();
     writeLive('a.jpg', bytes(1, 2, 3));
-    const big = Object.assign(new File(Paths.document, 'attachments/a.jpg'), {});
     jest.spyOn(File.prototype, 'size', 'get').mockReturnValue(41 * 1024 * 1024);
-    const read = jest.spyOn(big, 'bytesSync');
+    const read = jest.spyOn(File.prototype, 'bytes');
     await expect(
       exportBackup(repos, { exportedOn: '2026-12-09', appVersion: '1.0.0' }),
     ).rejects.toThrow(/too large to export/);
@@ -141,10 +142,10 @@ describe('exportBackup', () => {
     const repos = seed();
     writeLive('a.jpg', bytes(1, 2, 3));
     jest.spyOn(File.prototype, 'size', 'get').mockReturnValue(LIMITS.totalBytes + 1);
-    const read = jest.spyOn(File.prototype, 'bytesSync');
+    const read = jest.spyOn(File.prototype, 'bytes');
     await expect(
       exportBackup(repos, { exportedOn: '2026-12-09', appVersion: '1.0.0' }),
-    ).rejects.toThrow(/too large to export in one file \(64\.[0-9] MB.*Remove some photos/);
+    ).rejects.toThrow(/too large to export in one file \(1024\.[0-9] MB.*Remove some photos/);
     expect(read).not.toHaveBeenCalled();
     expect(Sharing.shareAsync).not.toHaveBeenCalled();
     jest.restoreAllMocks();
@@ -168,7 +169,7 @@ describe('exportBackup', () => {
   });
 });
 
-function importable(): { data: BackupData; files: Map<string, Uint8Array> } {
+function importableData(): BackupData {
   const data = buildBackupData(
     {
       children: [
@@ -213,8 +214,25 @@ function importable(): { data: BackupData; files: Map<string, Uint8Array> } {
     },
     { exportedAt: '2026-12-09T00:00:00.000Z', appVersion: '1.0.0' },
   );
-  return { data, files: new Map([['attachments/new.jpg', bytes(9, 9)]]) };
+  return data;
 }
+
+const STAGING = () => new Directory(Paths.document, 'attachments-import');
+
+/** Puts files where `pickBackup` leaves them, and returns what it would have returned. */
+function stagedImport(
+  data: BackupData = importableData(),
+  files: Record<string, Uint8Array> = { 'new.jpg': bytes(9, 9) },
+): ParsedBackup {
+  STAGING().create({ idempotent: true, intermediates: true });
+  for (const [name, content] of Object.entries(files)) {
+    const f = new File(STAGING(), name);
+    f.create();
+    f.writeSync(content);
+  }
+  return { data, files: Object.keys(files).map((n) => `attachments/${n}`) };
+}
+const importable = () => stagedImport();
 
 describe('applyBackup', () => {
   it('restores only reminder settings, never consent or app lock', () => {
@@ -362,7 +380,7 @@ describe('applyBackup', () => {
   });
 });
 
-describe('pickBackup', () => {
+describe('pickBackup (streaming import)', () => {
   const pickFile = (content: Uint8Array) => {
     const f = new File(Paths.cache, 'picked.bin');
     f.create({ overwrite: true });
@@ -373,6 +391,28 @@ describe('pickBackup', () => {
     } as DocumentPicker.DocumentPickerResult);
     return f;
   };
+  const stagedNames = () =>
+    STAGING().exists
+      ? STAGING()
+          .list()
+          .map((i) => i.name)
+          .sort()
+      : [];
+  const goodArchive = async (files: Record<string, Uint8Array> = { 'new.jpg': bytes(9, 9) }) =>
+    makeArchive(
+      importableData(),
+      new Map(Object.entries(files).map(([n, b]) => [`attachments/${n}`, b])),
+    );
+  /** A zip whose attachment claims 10 bytes in its header but really inflates past the limit. */
+  const lyingArchive = () => {
+    const zip = zipSync({
+      'attachments/new.jpg': [new Uint8Array(LIMITS.attachmentBytes + 1), { level: 9 }],
+      'backup.json': strToU8(JSON.stringify(importableData())),
+    });
+    const view = new DataView(zip.buffer, zip.byteOffset);
+    view.setUint32(22, 10, true); // first local header: uncompressed size
+    return zip;
+  };
 
   it('returns canceled', async () => {
     jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValue({
@@ -382,28 +422,176 @@ describe('pickBackup', () => {
     expect(await pickBackup()).toEqual({ status: 'canceled' });
   });
 
-  it('reads and validates a backup, then deletes the cached copy', async () => {
-    const { data, files } = importable();
-    const f = pickFile(createArchive(data, files));
+  it('streams attachments into the staging folder, keeps only referenced ones, and deletes the cached copy', async () => {
+    const f = pickFile(await goodArchive({ 'new.jpg': bytes(9, 9), 'unused.jpg': bytes(1, 2, 3) }));
     const result = await pickBackup();
     expect(result.status).toBe('ok');
+    if (result.status !== 'ok') return;
+    expect(result.parsed.files).toEqual(['attachments/new.jpg']);
+    expect(stagedNames()).toEqual(['new.jpg']);
+    expect(new File(STAGING(), 'new.jpg').bytesSync()).toEqual(bytes(9, 9));
     expect(f.exists).toBe(false);
+    discardStagedBackup();
+    expect(STAGING().exists).toBe(false);
+  });
+
+  it('round trips several photos through export, pick and apply', async () => {
+    const photos: Record<string, Uint8Array> = {};
+    const lookalike = new Uint8Array(300_000);
+    for (let i = 0; i + 4 <= lookalike.length; i += 4) lookalike.set([0x50, 0x4b, 0x03, 0x04], i);
+    photos['a.jpg'] = lookalike;
+    for (let i = 0; i < 6; i += 1) photos[`p${i}.jpg`] = new Uint8Array(70_000 + i).fill(i + 1);
+    for (const [name, content] of Object.entries(photos)) writeLive(name, content);
+    const source = seed();
+    for (let i = 0; i < 6; i += 1) {
+      source.contact.create({
+        childId: source.child.list()[0].id,
+        date: '2026-09-05',
+        type: 'call',
+        note: `n${i}`,
+        attachmentPath: `attachments/p${i}.jpg`,
+      });
+    }
+    let shared = new Uint8Array();
+    jest.mocked(Sharing.shareAsync).mockImplementation(async (uri) => {
+      shared = new File(uri).bytesSync().slice();
+    });
+    const exported = await exportBackup(source, { exportedOn: '2026-12-09', appVersion: '1.0.0' });
+    expect(exported.summary.photos).toBe(7);
+
+    // A different phone: no attachments yet.
+    new Directory(Paths.document, 'attachments').delete();
+    pickFile(shared);
+    const picked = await pickBackup();
+    if (picked.status !== 'ok') throw new Error('expected ok');
+    const target = makeRepos();
+    applyBackup(target, picked.parsed);
+    expect(liveNames()).toEqual(Object.keys(photos).sort());
+    for (const [name, content] of Object.entries(photos)) {
+      expect(new File(new Directory(Paths.document, 'attachments'), name).bytesSync()).toEqual(
+        content,
+      );
+    }
+    expect(target.session.list()).toHaveLength(1);
+    expect(STAGING().exists).toBe(false);
   });
 
   it('checks the file size before reading it, and still deletes the copy', async () => {
     const f = pickFile(bytes(1, 2, 3));
     jest.spyOn(File.prototype, 'size', 'get').mockReturnValue(LIMITS.archiveBytes + 1);
-    const read = jest.spyOn(File.prototype, 'bytes');
-    await expect(pickBackup()).rejects.toThrow(/too large to import \(72\.[0-9] MB/);
-    expect(read).not.toHaveBeenCalled();
+    const open = jest.spyOn(File.prototype, 'open');
+    await expect(pickBackup()).rejects.toThrow(/too large to import \(1075\.[0-9] MB/);
+    expect(open).not.toHaveBeenCalled();
     jest.restoreAllMocks();
     expect(f.exists).toBe(false);
+    expect(STAGING().exists).toBe(false);
+  });
+
+  it('refuses with a neutral message when free space is too low, before reading', async () => {
+    const f = pickFile(await goodArchive());
+    jest.spyOn(Paths, 'availableDiskSpace', 'get').mockReturnValue(1024);
+    await expect(pickBackup()).rejects.toThrow(/not enough free space.*import/);
+    jest.restoreAllMocks();
+    expect(f.exists).toBe(false);
+    expect(STAGING().exists).toBe(false);
   });
 
   it('throws BackupError for a file that is not a backup, and still deletes the copy', async () => {
     const f = pickFile(bytes(1, 2, 3));
     await expect(pickBackup()).rejects.toBeInstanceOf(BackupError);
     expect(f.exists).toBe(false);
+    expect(STAGING().exists).toBe(false);
+  });
+
+  it('aborts when an entry grows past its limit while streaming, and removes the staging folder', async () => {
+    const f = pickFile(lyingArchive());
+    await expect(pickBackup()).rejects.toThrow(/too large/);
+    expect(STAGING().exists).toBe(false);
+    expect(f.exists).toBe(false);
+  });
+
+  it('removes the staging folder when validation fails after files were staged', async () => {
+    const zip = zipSync({
+      'attachments/new.jpg': strToU8('photo'),
+      'backup.json': strToU8('{ not json'),
+    });
+    pickFile(zip);
+    await expect(pickBackup()).rejects.toThrow('not a Minutelle backup');
+    expect(STAGING().exists).toBe(false);
+  });
+
+  it('removes the staging folder when a referenced photo is missing', async () => {
+    const zip = zipSync({
+      'attachments/other.jpg': strToU8('photo'),
+      'backup.json': strToU8(JSON.stringify(importableData())),
+    });
+    pickFile(zip);
+    await expect(pickBackup()).rejects.toThrow('missing one of its photos');
+    expect(STAGING().exists).toBe(false);
+  });
+
+  it.each(['../evil.jpg', 'attachments/../evil.jpg', '/evil.jpg', 'attachments/sub/x.jpg'])(
+    'rejects entry %s without writing outside the staging folder',
+    async (name) => {
+      pickFile(zipSync({ [name]: strToU8('x'), 'backup.json': strToU8('{}') }));
+      await expect(pickBackup()).rejects.toThrow('unexpected place');
+      expect(STAGING().exists).toBe(false);
+      expect(new File(Paths.document, 'evil.jpg').exists).toBe(false);
+      expect(new File(Paths.cache, 'evil.jpg').exists).toBe(false);
+      expect(new File(Paths.document, 'attachments', 'x.jpg').exists).toBe(false);
+    },
+  );
+
+  it('replaces a staging folder left by an earlier attempt', async () => {
+    STAGING().create({ idempotent: true, intermediates: true });
+    new File(STAGING(), 'stale.jpg').create();
+    pickFile(await goodArchive());
+    await pickBackup();
+    expect(stagedNames()).toEqual(['new.jpg']);
+    discardStagedBackup();
+  });
+});
+
+describe('applyBackup with staged files', () => {
+  it('refuses when the staged files are gone, and changes nothing', () => {
+    writeLive('a.jpg', bytes(1));
+    const repos = seed();
+    const parsed = importable();
+    discardStagedBackup();
+    expect(() => applyBackup(repos, parsed)).toThrow(/no longer available/);
+    expect(repos.child.list()[0].name).toBe('Sam');
+    expect(liveNames()).toEqual(['a.jpg']);
+  });
+
+  it('clearOldBackups also removes staged files that were never imported', () => {
+    importable();
+    clearOldBackups();
+    expect(STAGING().exists).toBe(false);
+  });
+});
+
+describe('export limits on disk', () => {
+  it('refuses with a neutral message when free space is too low, and creates nothing', async () => {
+    writeLive('a.jpg', bytes(1, 2, 3));
+    jest.spyOn(Paths, 'availableDiskSpace', 'get').mockReturnValue(1024);
+    await expect(
+      exportBackup(seed(), { exportedOn: '2026-12-09', appVersion: '1.0.0' }),
+    ).rejects.toThrow(/not enough free space.*Nothing was created/);
+    jest.restoreAllMocks();
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+    expect(new File(Paths.cache, 'IEP-backup-2026-12-09.ieptracker').exists).toBe(false);
+  });
+
+  it('deletes the partly written file when a photo turns out larger than its size said', async () => {
+    writeLive('a.jpg', bytes(1, 2, 3));
+    jest
+      .spyOn(File.prototype, 'bytes')
+      .mockResolvedValue(new Uint8Array(LIMITS.attachmentBytes + 1));
+    await expect(
+      exportBackup(seed(), { exportedOn: '2026-12-09', appVersion: '1.0.0' }),
+    ).rejects.toThrow(/too large to export/);
+    jest.restoreAllMocks();
+    expect(new File(Paths.cache, 'IEP-backup-2026-12-09.ieptracker').exists).toBe(false);
   });
 });
 

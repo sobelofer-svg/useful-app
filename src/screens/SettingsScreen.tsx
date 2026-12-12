@@ -23,7 +23,12 @@ import { TimeField } from '@/components/ui/TimeField';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '@/config';
 import { useRepos } from '@/db/RepoContext';
 import { BackupError, formatSummary, summarizeBackup } from '@/features/backup';
-import { exportBackup, importWithSafetyCopy, pickBackup } from '@/features/backupFiles';
+import {
+  discardStagedBackup,
+  exportBackup,
+  importWithSafetyCopy,
+  pickBackup,
+} from '@/features/backupFiles';
 import { useEntitlements } from '@/features/entitlementsContext';
 import { canExportBackup, planKnown, type PaywallReason } from '@/features/entitlements';
 import { manageUrl, statusText } from '@/features/subscriptionText';
@@ -361,6 +366,8 @@ export function SettingsScreen({
         `${e instanceof BackupError ? e.message : 'The file could not be read.'} Nothing on this phone was changed.`,
       );
     } finally {
+      // Files read from the chosen backup stay on the phone only while the import is pending.
+      discardStagedBackup();
       importGuard.release();
     }
   };

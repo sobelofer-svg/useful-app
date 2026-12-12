@@ -29,6 +29,7 @@ jest.mock('expo-local-authentication', () => ({
 jest.mock('@/lib/attachments', () => ({ deleteAllAttachments: jest.fn() }));
 jest.mock('@/features/backupFiles', () => ({
   clearOldBackups: jest.fn(),
+  discardStagedBackup: jest.fn(),
   removePreImportCopy: jest.fn(),
   exportBackup: jest.fn(),
   pickBackup: jest.fn(),
