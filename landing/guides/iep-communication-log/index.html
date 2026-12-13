@@ -167,6 +167,7 @@
   table.log tr.blank td{height:56px}
   table.log tr.ex td{color:var(--muted);font-style:italic}
   .printhead{display:none}
+  .printfoot{display:none}
   @media print{
     @page{size:landscape;margin:12mm}
     body{background:#fff;font-size:12pt}
@@ -178,6 +179,7 @@
     table.log{min-width:0;font-size:11pt}
     table.log th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     tr{break-inside:avoid}
+    .printfoot{display:block;margin:8px 0 0;font-size:9pt;color:#444}
     table.log tr.blank td{height:40px}
   }
 </style>
@@ -216,6 +218,7 @@
 <tr class="blank"><td></td><td></td><td></td><td></td><td></td></tr>
 <tr class="blank"><td></td><td></td><td></td><td></td><td></td></tr>
 </tbody></table>
+<p class="printfoot">General information, not legal advice. Minutelle · iep-minutes.netlify.app</p>
 </div>
 <div class="extra">
 <p>Free printable pack: service minutes log + communication log. <a href="/downloads/iep-parent-printables.pdf">Download the free PDF</a>.</p>
