@@ -1,3 +1,4 @@
+/* global __dirname */
 // Renders printables.html to landing/downloads/iep-parent-printables.pdf
 // Usage: npm run build:printables  (needs playwright + chromium installed)
 const path = require('path');
