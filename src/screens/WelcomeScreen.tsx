@@ -9,6 +9,7 @@ import { TERMS_URL, PRIVACY_POLICY_URL } from '@/config';
 import { useRepos } from '@/db/RepoContext';
 import { openUrl } from '@/lib/openUrl';
 import { platformFeatures } from '@/lib/platformFeatures';
+import { requestPersistentStorage } from '@/lib/webStorage';
 import { elevation, radii, spacing, touchTarget, typography } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
@@ -29,6 +30,7 @@ export function WelcomeScreen({ onContinue }: { onContinue: () => void }) {
   const cont = () => {
     if (!checked) return;
     repos.setting.set('consentAcceptedAt', new Date().toISOString());
+    void requestPersistentStorage();
     onContinue();
   };
 

@@ -278,3 +278,26 @@ describe('deleteAllAttachments', () => {
     expect(mockDelete).not.toHaveBeenCalled();
   });
 });
+
+describe('attachment path helpers', () => {
+  const { attachmentFileName, fitWithin, newAttachmentName } =
+    jest.requireActual<typeof import('../attachmentPaths')>('../attachmentPaths');
+
+  it('extracts the file name only from safe paths', () => {
+    expect(attachmentFileName('attachments/a1.jpg')).toBe('a1.jpg');
+    expect(attachmentFileName('attachments/../x.jpg')).toBeNull();
+    expect(attachmentFileName('other/a1.jpg')).toBeNull();
+    expect(attachmentFileName(null)).toBeNull();
+  });
+
+  it('builds safe unique names', () => {
+    const name = newAttachmentName('jpg', 1700000000000, 0.123456789);
+    expect(isSafeAttachmentPath(`attachments/${name}`)).toBe(true);
+  });
+
+  it('fits within a max side without enlarging', () => {
+    expect(fitWithin(4000, 3000, 1600)).toEqual({ width: 1600, height: 1200 });
+    expect(fitWithin(3000, 4000, 1600)).toEqual({ width: 1200, height: 1600 });
+    expect(fitWithin(800, 600, 1600)).toEqual({ width: 800, height: 600 });
+  });
+});

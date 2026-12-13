@@ -13,6 +13,8 @@ it('routes errors for unrendered fields to the general key', () => {
   expect(Object.keys(out)).toEqual([GENERAL_ERROR]);
 });
 
-it('rethrows unknown errors', () => {
-  expect(() => toFieldErrors(new Error('x'))).toThrow('x');
+it('turns unknown errors into a neutral general message', () => {
+  expect(toFieldErrors(new Error('disk full'), ['name'])).toEqual({
+    [GENERAL_ERROR]: 'Could not save. Please try again.',
+  });
 });

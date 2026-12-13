@@ -1,9 +1,20 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { useMemo } from 'react';
 
-/** Attachments live in `<document directory>/attachments`; the DB stores only the relative path. */
-const ATTACHMENT_DIR = 'attachments';
+import {
+  ATTACHMENT_DIR,
+  ATTACHMENT_JPEG_QUALITY,
+  MAX_ATTACHMENT_SIDE,
+  attachmentFromPath,
+  extensionOf,
+  isSafeAttachmentPath,
+  type AttachmentState,
+} from './attachmentPaths';
+
+export { attachmentFromPath, isSafeAttachmentPath, MAX_ATTACHMENT_SIDE, ATTACHMENT_JPEG_QUALITY };
+export type { AttachmentState };
 
 export type PickSource = 'library' | 'camera';
 export type PickResult =
@@ -27,24 +38,6 @@ export async function pickImage(source: PickSource): Promise<PickResult> {
   const asset = result.canceled ? undefined : result.assets[0];
   return asset ? { status: 'picked', uri: asset.uri } : { status: 'canceled' };
 }
-
-function extensionOf(uri: string): string {
-  const match = /\.([A-Za-z0-9]{1,5})(?:[?#].*)?$/.exec(uri);
-  return match ? match[1].toLowerCase() : 'jpg';
-}
-
-/** True only for plain `attachments/<name>` paths, so a bad DB value can never point outside the folder. */
-export function isSafeAttachmentPath(relativePath: string): boolean {
-  return (
-    // The name must start with a letter or digit, so `.` (the folder itself) and hidden files never match.
-    new RegExp(`^${ATTACHMENT_DIR}/[A-Za-z0-9][A-Za-z0-9._-]*$`).test(relativePath) &&
-    !relativePath.includes('..')
-  );
-}
-
-/** Longest side of a stored photo, in pixels. Keeps files (and backups) small. */
-export const MAX_ATTACHMENT_SIDE = 1600;
-export const ATTACHMENT_JPEG_QUALITY = 0.7;
 
 /** Downscales and re-encodes as JPEG into a temp file; returns its uri. */
 async function downscaleToJpeg(sourceUri: string): Promise<string> {
@@ -123,22 +116,17 @@ export function deleteAllAttachments(): void {
   }
 }
 
-/** Edit state for one attachment field: what is stored now, and what the user chose in the form. */
-export type AttachmentState = {
-  /** Relative path currently stored (null when none or removed in the form). */
-  path: string | null;
-  /** Temporary picked file not yet copied into the app folder. */
-  pendingUri: string | null;
-};
-
-export const attachmentFromPath = (path: string | null): AttachmentState => ({
-  path,
-  pendingUri: null,
-});
-
 /** The uri to preview in a thumbnail. */
 export const previewUri = (a: AttachmentState): string | null =>
   a.pendingUri ?? resolveAttachmentUri(a.path);
+
+/**
+ * Async-capable hook used by thumbnails. On phones the file uri is known synchronously, so this
+ * just wraps `resolveAttachmentUri`; the web version loads the file from browser storage.
+ */
+export function useAttachmentUri(relativePath: string | null | undefined): string | null {
+  return useMemo(() => resolveAttachmentUri(relativePath), [relativePath]);
+}
 
 /**
  * Turns the form state into the path to store. Copies a newly picked file in; the caller must

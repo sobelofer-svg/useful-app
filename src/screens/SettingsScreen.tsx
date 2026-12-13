@@ -22,6 +22,7 @@ import { FormScreen } from '@/components/ui/Screen';
 import { TimeField } from '@/components/ui/TimeField';
 import { PRIVACY_POLICY_URL, TERMS_URL } from '@/config';
 import { useRepos } from '@/db/RepoContext';
+import { BROWSER_CLEARING_NOTE } from '@/lib/storageProblem';
 import { BackupError, formatSummary, summarizeBackup } from '@/features/backup';
 import {
   discardStagedBackup,
@@ -172,7 +173,7 @@ const confirmWithoutCopy = (reason: 'too_large' | 'failed') =>
       'Continue without a copy?',
       reason === 'too_large'
         ? 'Your current data is too large to copy before the import. You can continue without a copy, or cancel and nothing changes.'
-        : 'A copy of your current data could not be saved on this phone. You can continue without a copy, or cancel and nothing changes.',
+        : `A copy of your current data could not be saved ${features.dataPlace}. You can continue without a copy, or cancel and nothing changes.`,
       [
         { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
         { text: 'Continue without copy', style: 'destructive', onPress: () => resolve(true) },
@@ -321,7 +322,7 @@ export function SettingsScreen({
       if (missingFiles > 0) {
         Alert.alert(
           'Backup created',
-          `${missingFiles} ${missingFiles === 1 ? 'photo or attachment' : 'photos or attachments'} could not be found on this phone and ${missingFiles === 1 ? 'was' : 'were'} left out.`,
+          `${missingFiles} ${missingFiles === 1 ? 'photo or attachment' : 'photos or attachments'} could not be found ${features.dataPlace} and ${missingFiles === 1 ? 'was' : 'were'} left out.`,
         );
       }
     } catch (e) {
@@ -337,13 +338,13 @@ export function SettingsScreen({
   const startImport = async () => {
     if (!importGuard.begin()) return;
     try {
-      // Everything is read and checked first; nothing on this phone changes until the user agrees.
+      // Everything is read and checked first; nothing in the app's storage changes until the user agrees.
       const picked = await pickBackup();
       if (picked.status === 'canceled') return;
       const summary = formatSummary(summarizeBackup(picked.parsed.data));
       const ok = await confirmReplace(
         'Replace all data with this backup?',
-        `This backup has ${summary}.\n\nImporting replaces everything currently stored in this app on this phone. Reminder settings are restored. App lock is not restored, so it stays as set on this phone.\n\nA copy of your current data is kept on this phone until the import finishes. After that, this cannot be undone.`,
+        `This backup has ${summary}.\n\nImporting replaces everything currently stored in this app ${features.dataPlace}. Reminder settings are restored.${features.appLock ? ' App lock is not restored, so it stays as set on this phone.' : ''}\n\nA copy of your current data is kept ${features.dataPlace} until the import finishes. After that, this cannot be undone.`,
       );
       if (!ok) return;
       const done = await importWithSafetyCopy(repos, picked.parsed, {
@@ -366,7 +367,7 @@ export function SettingsScreen({
     } catch (e) {
       Alert.alert(
         'Could not import the backup',
-        `${e instanceof BackupError ? e.message : 'The file could not be read.'} Nothing on this phone was changed.`,
+        `${e instanceof BackupError ? e.message : 'The file could not be read.'} Nothing ${features.dataPlace} was changed.`,
       );
     } finally {
       // Files read from the chosen backup stay on the phone only while the import is pending.
@@ -556,9 +557,12 @@ export function SettingsScreen({
         <View style={styles.fields}>
           <Text style={[styles.hint, { color: c.textSecondary }]}>
             A backup is one file with your child&apos;s records and photos. It is not encrypted, so
-            keep it somewhere private. Importing replaces all data on this phone and restores
-            reminder settings, but not app lock. It is always free.
+            keep it somewhere private. Importing replaces all data {features.dataPlace} and restores
+            reminder settings{features.appLock ? ', but not app lock' : ''}. It is always free.
           </Text>
+          {features.isWeb ? (
+            <Text style={[styles.hint, { color: c.textSecondary }]}>{BROWSER_CLEARING_NOTE}</Text>
+          ) : null}
         </View>
       </Section>
 

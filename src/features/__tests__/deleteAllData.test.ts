@@ -75,6 +75,23 @@ it('erases rows, settings, files, reports and notifications', async () => {
   expect(deps.clearReports).toHaveBeenCalled();
 });
 
+it('waits for an async attachment wipe (web storage) before finishing', async () => {
+  const repos = seedAll();
+  let wiped = false;
+  await deleteAllData(repos, {
+    cancelNotifications: jest.fn().mockResolvedValue(undefined),
+    deleteAttachments: () =>
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          wiped = true;
+          resolve();
+        }, 5),
+      ),
+    clearReports: jest.fn(),
+  });
+  expect(wiped).toBe(true);
+});
+
 it('still wipes when cancelling notifications fails', async () => {
   const repos = seedAll();
   await deleteAllData(repos, {
