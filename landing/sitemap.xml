@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://iep-minutes.netlify.app/</loc><lastmod>2026-12-12</lastmod></url>
-  <url><loc>https://iep-minutes.netlify.app/guides/</loc><lastmod>2026-12-12</lastmod></url>
-  <url><loc>https://iep-minutes.netlify.app/guides/how-to-track-iep-service-minutes/</loc><lastmod>2026-12-12</lastmod></url>
-  <url><loc>https://iep-minutes.netlify.app/guides/missed-iep-services/</loc><lastmod>2026-12-12</lastmod></url>
-  <url><loc>https://iep-minutes.netlify.app/guides/iep-service-log-template/</loc><lastmod>2026-12-12</lastmod></url>
-  <url><loc>https://iep-minutes.netlify.app/guides/iep-meeting-prep-checklist/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://iep-minutes.netlify.app/</loc><lastmod>2026-12-13</lastmod></url>
+  <url><loc>https://iep-minutes.netlify.app/guides/</loc><lastmod>2026-12-13</lastmod></url>
+  <url><loc>https://iep-minutes.netlify.app/guides/how-to-track-iep-service-minutes/</loc><lastmod>2026-12-13</lastmod></url>
+  <url><loc>https://iep-minutes.netlify.app/guides/missed-iep-services/</loc><lastmod>2026-12-13</lastmod></url>
+  <url><loc>https://iep-minutes.netlify.app/guides/iep-service-log-template/</loc><lastmod>2026-12-13</lastmod></url>
+  <url><loc>https://iep-minutes.netlify.app/guides/iep-meeting-prep-checklist/</loc><lastmod>2026-12-13</lastmod></url>
+  <url><loc>https://iep-minutes.netlify.app/guides/iep-service-minutes-explained/</loc><lastmod>2026-12-13</lastmod></url>
+  <url><loc>https://iep-minutes.netlify.app/guides/request-iep-service-logs/</loc><lastmod>2026-12-13</lastmod></url>
+  <url><loc>https://iep-minutes.netlify.app/guides/iep-related-services/</loc><lastmod>2026-12-13</lastmod></url>
+  <url><loc>https://iep-minutes.netlify.app/guides/iep-communication-log/</loc><lastmod>2026-12-13</lastmod></url>
   <url><loc>https://iep-minutes.netlify.app/terms/</loc><lastmod>2026-12-12</lastmod></url>
 </urlset>

@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "check:release": "node scripts/check-release.js",
+    "build:printables": "node scripts/printables/build.js",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
