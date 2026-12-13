@@ -167,6 +167,7 @@
   table.log tr.blank td{height:42px}
   table.log tr.ex td{color:var(--muted);font-style:italic}
   .printhead{display:none}
+  .printfoot{display:none}
   @media print{
     @page{size:landscape;margin:12mm}
     body{background:#fff;font-size:12pt}
@@ -178,6 +179,8 @@
     table.log{min-width:0;font-size:11pt}
     table.log th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     tr{break-inside:avoid}
+    table.log tr.blank td{height:34px}
+    .printfoot{display:block;margin:8px 0 0;font-size:9pt;color:#444}
   }
 </style>
 </head>
@@ -217,6 +220,7 @@
 <tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr>
 <tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr>
 </tbody></table>
+<p class="printfoot">General information, not legal advice. Minutelle · iep-minutes.netlify.app</p>
 </div>
 <div class="extra">
 <h2 id="use">How to use it</h2>
